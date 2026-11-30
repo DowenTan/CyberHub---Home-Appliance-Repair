@@ -45,7 +45,7 @@ jobs:
           pip install ruff pytest pytest-cov pydantic fastapi httpx cryptography pyjwt python-dotenv
 
       - name: Setup Node.js (for migration safety check)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
 
