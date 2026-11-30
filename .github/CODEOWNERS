@@ -1,0 +1,11 @@
+# CODEOWNERS for CyberHub Repository
+# Critical directories and security boundaries require explicit review.
+
+# CI/CD Workflows & Repository Automation
+/.github/                     @cyberhub-security-team @admin
+
+# Database Migrations & Schema Definitions
+/supabase/migrations/         @cyberhub-db-team @admin
+
+# Core Security & Authorization Primitives
+/backend/core/security.py     @cyberhub-security-team @admin

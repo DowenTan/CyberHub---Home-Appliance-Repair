@@ -1,0 +1,24 @@
+-- !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+-- DANGER / DO NOT RUN THIS FILE!
+-- This legacy schema contains destructive DROP TABLE ... CASCADE commands
+-- that will wipe production data. Use idempotent supabase/migrations/ instead.
+-- Quarantined per C8 schema safety requirements.
+-- !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+-- ==============================================================================
+-- CyberHub Supabase Database Migration & Seed Script (ARCHIVED / QUARANTINED)
+-- DO NOT EXECUTE - WILL DESTROY LIVE TABLES
+-- ==============================================================================
+
+-- 1. Enable UUID Extension (standard for Postgres)
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 2. Drop existing tables if re-initializing (Clean Slate - DESTRUCTIVE)
+DROP TABLE IF EXISTS ai_assessments CASCADE;
+DROP TABLE IF EXISTS repair_requests CASCADE;
+DROP TABLE IF EXISTS technician_profiles CASCADE;
+DROP TABLE IF EXISTS spare_parts_catalog CASCADE;
+DROP TABLE IF EXISTS global_settings CASCADE;
+DROP VIEW IF EXISTS service_prices_matrix CASCADE;
+
+-- (Remaining definitions archived for reference only)

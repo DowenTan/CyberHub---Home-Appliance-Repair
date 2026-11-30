@@ -1,0 +1,12 @@
+{
+  "name": "cyberhub-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix client test",
+    "check:migrations": "node scripts/check-migrations-safety.mjs",
+    "types": "node scripts/check-types.mjs"
+  }
+}

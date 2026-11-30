@@ -1,0 +1,127 @@
+/* =========================================
+   Service Analytics Specific Styles
+   (Shared elements imported from components.css)
+   ========================================= */
+
+/* Adjust chart rows for 4 items */
+.chart-row.four .chart-container-wrapper {
+  width: 25%;
+}
+
+.analytics-dropdown {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 115, 0, 0.3);
+  border-radius: 8px;
+  color: #ffffff !important;
+  padding: 8px 14px;
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+}
+
+.analytics-dropdown:focus {
+  border-color: var(--app-logo);
+}
+
+.analytics-dropdown option {
+  background-color: #0c1635;
+  color: #ffffff !important;
+}
+
+/* Time Sort Toolbar & Date Picker in Analytics */
+.analytics-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--app-bg-dark);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff !important;
+}
+
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Doughnut Chart Styling */
+.doughnut-chart-wrapper {
+  position: relative;
+  width: 100%;
+  min-height: 200px;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 14px;
+}
+
+.custom-legend {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  color: #dbe4f7 !important;
+}
+
+.legend-color {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@media screen and (max-width: 920px) {
+  .chart-row.four {
+    flex-wrap: wrap;
+  }
+  .chart-row.four .chart-container-wrapper {
+    width: 50%;
+  }
+}
+
+@media screen and (max-width: 650px) {
+  .chart-row.four .chart-container-wrapper {
+    width: 100%;
+  }
+}
+
+/* Add scrollbar to service analytics */
+.app-main,
+.app-main:has(#regionalHubsTable),
+.app-main:has(.chart-row.four),
+.app-main:has(.analytics-charts-row) {
+  overflow-y: scroll !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #ff7300 #01081f !important;
+}
+
+.orders-table-wrapper {
+  max-height: calc(100vh - 225px) !important;
+  height: auto !important;
+  min-height: 420px !important;
+}

@@ -1,0 +1,100 @@
+name: AI Diagnostics Evaluation & Quality Gates
+
+'on':
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'backend/diagnostics/**'
+      - 'data/eval/**'
+      - '.github/workflows/ai-eval.yml'
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'LLM Provider to evaluate (mock, ollama, gemini)'
+        required: true
+        default: 'mock'
+        type: choice
+        options:
+          - mock
+          - ollama
+          - gemini
+  schedule:
+    # Nightly run at 02:00 UTC (10:00 AM MYT)
+    - cron: '0 2 * * *'
+
+jobs:
+  offline-eval-pr:
+    name: Offline Evaluation (Mock Provider)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.provider == 'mock')
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest
+
+      - name: Run Diagnostics Evaluation
+        run: |
+          python -m diagnostics.eval \
+            --set data/eval/golden_v1.jsonl \
+            --provider mock \
+            --baseline data/eval/baseline.json \
+            --assert-gates
+
+      - name: Upload Evaluation Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-report-pr
+          path: |
+            data/eval/report.json
+            data/eval/report.md
+
+  nightly-eval-real:
+    name: Model Quality Evaluation (Real Provider)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.provider != 'mock')
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest
+
+      - name: Run Real Model Evaluation
+        env:
+          DIAG_PROVIDER: ${{ inputs.provider || 'gemini' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL || 'http://localhost:11434' }}
+        run: |
+          python -m diagnostics.eval \
+            --set data/eval/golden_v1.jsonl \
+            --provider ${{ inputs.provider || 'gemini' }} \
+            --baseline data/eval/baseline.json \
+            --assert-gates
+
+      - name: Upload Nightly Evaluation Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-report-nightly
+          path: |
+            data/eval/report.json
+            data/eval/report.md

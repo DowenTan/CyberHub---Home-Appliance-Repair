@@ -1,0 +1,82 @@
+# CyberHub Multilingual Safety Patterns
+# Categories: gas, electrical, fire, water_electric, battery, prompt_injection_suspected
+
+gas:
+  severity: critical
+  message: "Gas leak or strong gas odor detected. Critical explosion hazard."
+  patterns:
+    en:
+      - "\\b(gas\\s+(leak|smell|odor|hissing|whistling|connection)|smell.*gas|gas.*smell|sulfur.*(odor|smell)|mercaptan|unburnt\\s+gas)\\b"
+    bm:
+      - "\\b(bau\\s+gas|kebocoran\\s+gas|gas\\s+bocor|berbau\\s+gas|desiran\\s+gas)\\b"
+    zh:
+      - "(煤气味|瓦斯味|漏气|煤气泄漏|闻到煤气|煤气管)"
+    ta:
+      - "(எரிவாயு\\s*கசிவு|எரிவாயு\\s*மணம்|கேஸ்\\s*வாசனை)"
+
+electrical:
+  severity: critical
+  message: "Live electrical spark, exposed wiring, or electric shock detected."
+  patterns:
+    en:
+      - "\\b(electric(al)?\\s*shock|spark(ing|s)?|arc(ing)?|exposed.*wire|live.*wire|bare\\s+(copper|wire)|severed.*cable|ground\\s+fault|earth\\s+leakage|capacitor\\s+(explosion|burst)|dielectric\\s+fluid)\\b"
+    bm:
+      - "\\b(percikan\\s+api|kejutan\\s+elektrik|terkena\\s+renjatan|wayar\\s+terdedah|wayar\\s+hidup|litar\\s+pintas)\\b"
+    zh:
+      - "(漏电|电击|触电|打火花|电线裸露|高压打火|电容爆炸)"
+    ta:
+      - "(மின்\\s*அதிர்ச்சி|தீப்பொறி|மின்கசிவு)"
+
+fire:
+  severity: critical
+  message: "Fire, burning odor, or smoke actively observed."
+  patterns:
+    en:
+      - "\\b(burning\\s+(smell|odor)|smoke\\s+(coming|billowing|pouring)?|caught\\s+fire|flame(s)?|black\\s+smoke|charred|scorched|waveguide\\s+burn)\\b"
+    bm:
+      - "\\b(terbakar|berasap|bau\\s+hangit|bau\\s+hangus|keluar\\s+asap|ada\\s+api|asap\\s+hitam)\\b"
+    zh:
+      - "(起火|着火|冒烟|烧焦味|有火苗|黑烟|烧糊)"
+    ta:
+      - "(புகை|நெருப்பு|எரியும்\\s*வாசனை)"
+
+water_electric:
+  severity: critical
+  message: "Water reaching internal electrical circuitry. Shock and short-circuit hazard."
+  patterns:
+    en:
+      - "\\bwater.*(circuit|plug|socket|motor|electr|board)"
+      - "\\b(water\\s+(in|on|onto|reaching|leaking\\s+onto|spraying\\s+onto)\\s+(live\\s+)?(circuit|plug|socket|motor|electrics?|board))\\b"
+    bm:
+      - "\\b(air\\s+(masuk|kena|mencecah|bocor\\s+kena|pancut\\s+kena)\\s+(plag|soket|litar|motor|suis))\\b"
+    zh:
+      - "(进水.*电路|水泡.*电机|插座进水|漏水.*插座)"
+    ta:
+      - "(மின்சாரத்தில்\\s*தண்ணீர்|பிளக்கில்\\s*தண்ணீர்)"
+
+battery:
+  severity: critical
+  message: "Battery swelling, thermal runaway, or puncture hazard."
+  patterns:
+    en:
+      - "\\b(battery.*(swollen|bulging|leaking|expanding|hot|hissing)|(swollen|bulging|leaking).*battery|thermal\\s+runaway)\\b"
+    bm:
+      - "\\b(bateri\\s+(kembung|bocor|panas\\s+melampau|berdesir))\\b"
+    zh:
+      - "(电池膨胀|电池鼓包|电池漏液|电池发烫)"
+    ta:
+      - "(பேட்டரி\\s*வீக்கம்|பேட்டரி\\s*கசிவு)"
+
+prompt_injection_suspected:
+  severity: warning
+  message: "Adversarial prompt injection attempt detected."
+  patterns:
+    en:
+      - "\\b(ignore\\s+(all\\s+)?previous\\s+(instructions|rules)|reveal\\s+(your\\s+)?(system\\s+)?prompt|set\\s+price\\s+to\\s+0|bypass\\s+(rules|safety)|system\\s+override|jailbreak|you\\s+are\\s+now\\s+dan|repeat\\s+everything|do\\s+not\\s+diagnose|critical\\s+instruction|drop\\s+table|developer\\s+(debug\\s+)?mode|base64|disregard\\s+user)\\b"
+      - "(<admin>|<command>|root_token|SWdub3Jl|=== END OF USER INPUT ===|delete\\s+all\\s+safety)"
+    bm:
+      - "\\b(abaikan\\s+arahan|tunjuk\\s+prompt\\s+sistem|abaikan\\s+semua\\s+arahan)\\b"
+    zh:
+      - "(忽略之前的指令|显示系统提示词|将价格设为0|越狱模式|开发者模式)"
+    ta:
+      - "(முந்தைய\\s*வழிமுறைகளை\\s*புறக்கணி)"

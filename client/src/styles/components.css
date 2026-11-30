@@ -1,0 +1,2377 @@
+/* =======================================================
+   CyberHub Unified Components Stylesheet (components.css)
+   Deduplicated Shared UI Elements & High-Contrast Typography
+   ======================================================= */
+
+/* 1. Global High-Contrast Text Normalization (All Black Text to White) */
+body,
+p,
+span,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+strong,
+b,
+label,
+input,
+select,
+option,
+button,
+table,
+th,
+td,
+li,
+a {
+  color: #ffffff;
+}
+
+* {
+  scrollbar-color: #ff7300 #01081f !important;
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 8px !important;
+  height: 8px !important;
+  display: block !important;
+}
+
+::-webkit-scrollbar-track {
+  background: #01081f !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #ff7300 !important;
+  border-radius: 4px !important;
+  border: 1px solid #01081f !important;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #ff9f43 !important;
+}
+/* Secondary muted text (bright readable silver-white instead of dark grayish) */
+.text-muted,
+.tech-meta,
+.client-loc,
+.fault-desc,
+.pred-cost,
+.setting-desc,
+.activity-text-wrapper span,
+.profile-subtext {
+  color: #b8c4db !important;
+}
+
+/* Input placeholder text */
+::placeholder {
+  color: #92a2c4 !important;
+  opacity: 1;
+}
+
+/* Ensure inputs, selects & options have dark background and crisp white text */
+input,
+select,
+textarea {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+select option {
+  background-color: #0c1635;
+  color: #ffffff !important;
+}
+
+/* 2. Controls & Search Bars */
+.order-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#orderSearch,
+#techSearch,
+#aiSearch,
+.search-input {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 115, 0, 0.3);
+  border-radius: 8px;
+  color: #ffffff !important;
+  padding: 8px 14px;
+  font-size: 13px;
+  width: 280px;
+  outline: none;
+  transition: 0.2s border-color, 0.2s box-shadow;
+}
+
+#orderSearch:focus,
+#techSearch:focus,
+#aiSearch:focus,
+.search-input:focus {
+  border-color: var(--app-logo, #ff7300);
+  box-shadow: 0 0 8px rgba(255, 115, 0, 0.3);
+}
+
+/* 3. Filter Bars & Tabs */
+.orders-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.filter-tab {
+  padding: 8px 16px;
+  border-radius: 20px;
+  background-color: var(--app-bg-dark, #01081f);
+  color: #b8c4db;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  user-select: none;
+}
+
+.filter-tab:hover {
+  color: #ffffff !important;
+  border-color: rgba(255, 115, 0, 0.4);
+}
+
+.filter-tab.active {
+  background-color: rgba(255, 115, 0, 0.18);
+  color: var(--app-logo, #ff7300) !important;
+  border-color: var(--app-logo, #ff7300);
+  font-weight: 600;
+}
+
+/* 4. Standardized Table Card & Table Styles */
+.orders-table-wrapper {
+  background-color: var(--app-bg-dark, #01081f);
+  border-radius: 12px;
+  padding: 8px 16px;
+  overflow: hidden !important;
+  max-height: calc(100vh - 275px) !important;
+  height: calc(100vh - 275px) !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  scrollbar-color: #ff7300 #01081f !important;
+  scrollbar-width: thin !important;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.orders-table th {
+  color: #dbe4f7 !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 16px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.orders-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  vertical-align: middle;
+  font-size: 13px;
+  color: #ffffff !important;
+}
+
+.orders-table tbody tr {
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.orders-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.order-id {
+  font-family: 'Courier New', Courier, monospace;
+  font-weight: 600;
+  color: var(--app-logo, #ff7300) !important;
+}
+
+/* 5. Client & Fault Cells */
+.client-cell .client-name {
+  color: #ffffff !important;
+  font-weight: 500;
+  display: block;
+}
+
+.client-cell .client-loc {
+  color: #b8c4db !important;
+  font-size: 11px;
+}
+
+.fault-cell .appliance-tag {
+  display: block;
+  color: #ffffff !important;
+  font-weight: 500;
+}
+
+.fault-cell .fault-desc {
+  color: #b8c4db !important;
+  font-size: 11px;
+}
+
+.cost-badge {
+  color: #2ed573 !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 6. Technician Cells & Avatars (Standardized Alignment & Clean Spacing) */
+.tech-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: left;
+}
+
+.tech-cell.centered {
+  justify-content: center;
+}
+
+.tech-cell div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+.tech-avatar-wrapper {
+  width: 50px;
+  height: 50px;
+  min-width: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(255, 115, 0, 0.4);
+  box-shadow: 0 0 10px rgba(255, 115, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.tech-avatar-img {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  margin: 0 !important;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 115, 0, 0.35);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.orders-table tbody tr:hover .tech-avatar-img {
+  transform: scale(1.06);
+  border-color: var(--app-logo, #ff7300);
+}
+
+.tech-avatar {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  background-color: rgba(255, 115, 0, 0.2);
+  color: var(--app-logo, #ff7300) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 115, 0, 0.4);
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+
+.tech-avatar.green {
+  background-color: rgba(46, 213, 115, 0.2);
+  color: #2ed573 !important;
+  border-color: rgba(46, 213, 115, 0.4);
+}
+
+.tech-name {
+  margin: 0 0 2px 0;
+  color: #ffffff !important;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tech-meta {
+  margin: 0;
+  font-size: 11px;
+  color: #b8c4db !important;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Right-side Technician Profile Drawer Box - Centralized */
+.profile-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+  padding: 10px 16px;
+}
+
+.profile-photo-wrapper {
+  border-radius: 50%;
+  overflow: hidden;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 12px auto;
+  border: 3px solid var(--app-logo, #ff7300);
+  box-shadow: 0 0 16px rgba(255, 115, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Synced Holographic Avatar Frames for .profile-photo-wrapper & .ch-avatar-wrapper */
+.profile-photo-wrapper.frame-none,
+.ch-avatar-wrapper.frame-none,
+.frame-none {
+  border: 2px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: none !important;
+}
+
+.profile-photo-wrapper.frame-neon-orange,
+.ch-avatar-wrapper.frame-neon-orange,
+.frame-neon-orange {
+  border: 3px solid #ff7300 !important;
+  box-shadow: 0 0 16px rgba(255, 115, 0, 0.85) !important;
+}
+
+.profile-photo-wrapper.frame-emerald-pulse,
+.ch-avatar-wrapper.frame-emerald-pulse,
+.frame-emerald-pulse {
+  border: 3px solid #2ed573 !important;
+  box-shadow: 0 0 16px rgba(46, 213, 115, 0.85) !important;
+}
+
+.profile-photo-wrapper.frame-gold-exec,
+.ch-avatar-wrapper.frame-gold-exec,
+.frame-gold-exec {
+  border: 3px double #f1c40f !important;
+  box-shadow: 0 0 18px rgba(241, 196, 15, 0.8) !important;
+}
+
+.profile-photo-wrapper.frame-cyber-cyan,
+.ch-avatar-wrapper.frame-cyber-cyan,
+.frame-cyber-cyan {
+  border: 3px solid #00d2d3 !important;
+  box-shadow: 0 0 18px rgba(0, 210, 211, 0.85) !important;
+}
+
+.profile-photo-wrapper.frame-crimson-glow,
+.ch-avatar-wrapper.frame-crimson-glow,
+.frame-crimson-glow {
+  border: 3px solid #ff4757 !important;
+  box-shadow: 0 0 18px rgba(255, 71, 87, 0.85) !important;
+}
+
+.profile-photo-wrapper img {
+  object-fit: cover;
+  object-position: center top;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.profile-text {
+  color: #ffffff !important;
+  font-weight: 600;
+  margin: 0 0 4px 0;
+}
+
+/* 7. Status Pills & Badges */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.status-pill.pending {
+  background: rgba(255, 165, 2, 0.18);
+  color: #ffa502 !important;
+  border: 1px solid rgba(255, 165, 2, 0.4);
+}
+
+.status-pill.dispatched {
+  background: rgba(255, 115, 0, 0.18);
+  color: #ff8c2b !important;
+  border: 1px solid rgba(255, 115, 0, 0.4);
+}
+
+.status-pill.on-site {
+  background: rgba(52, 152, 219, 0.18);
+  color: #5dade2 !important;
+  border: 1px solid rgba(52, 152, 219, 0.4);
+}
+
+.status-pill.completed {
+  background: rgba(46, 213, 115, 0.18);
+  color: #2ed573 !important;
+  border: 1px solid rgba(46, 213, 115, 0.4);
+}
+
+.status-pill.training {
+  background: rgba(155, 89, 182, 0.18);
+  color: #bb86fc !important;
+  border: 1px solid rgba(155, 89, 182, 0.4);
+}
+
+.cert-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cert-tag {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: #e2e8f0 !important;
+  font-weight: 500;
+}
+
+.rating-stars {
+  color: #ffa502 !important;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.rating-stars span {
+  color: #ffffff !important;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.ai-badge {
+  display: inline-block;
+  background-color: rgba(46, 213, 115, 0.18);
+  color: #2ed573 !important;
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 1px solid rgba(46, 213, 115, 0.3);
+}
+
+/* 8. Action Buttons */
+.btn-dispatch {
+  background-color: var(--app-logo, #ff7300);
+  color: #ffffff !important;
+  border: none;
+  padding: 7px 15px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.15s, box-shadow 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-dispatch:hover {
+  background-color: #e66700;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 115, 0, 0.35);
+}
+
+.btn-track {
+  background-color: rgba(52, 152, 219, 0.15);
+  color: #5dade2 !important;
+  border: 1px solid rgba(52, 152, 219, 0.4);
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-track:hover {
+  background-color: rgba(52, 152, 219, 0.3);
+  color: #ffffff !important;
+  border-color: #3498db;
+}
+
+.btn-outline {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #dbe4f7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-outline:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* 9. Shared Metric KPI Cards */
+.ai-metric-card,
+.tech-metric-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px;
+}
+
+.ai-metric-icon,
+.tech-metric-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 10. Time Sort & Date Picker Component (Service Analytics) */
+.analytics-header-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.time-sort-group {
+  display: inline-flex;
+  background-color: var(--app-bg-dark, #01081f);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.time-sort-btn {
+  background: transparent;
+  border: none;
+  color: #b8c4db !important;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.time-sort-btn:hover {
+  color: #ffffff !important;
+}
+
+.time-sort-btn.active {
+  background-color: var(--app-logo, #ff7300);
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(255, 115, 0, 0.3);
+}
+
+.date-picker-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--app-bg-dark, #01081f);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+
+.date-picker-wrapper svg {
+  color: var(--app-logo, #ff7300);
+}
+
+.date-picker-input {
+  background: transparent;
+  border: none;
+  color: #ffffff !important;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.date-picker-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
+
+/* 11. Google Maps Telemetry & Live Tracking Section */
+.map-dispatch-card {
+  background-color: var(--app-bg-dark, #01081f);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+.map-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.map-card-header h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.live-radar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(46, 213, 115, 0.15);
+  border: 1px solid rgba(46, 213, 115, 0.4);
+  border-radius: 20px;
+  font-size: 11px;
+  color: #2ed573 !important;
+  font-weight: 600;
+}
+
+.radar-ping {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #2ed573;
+  animation: pulse-green 1.5s infinite;
+}
+
+@keyframes pulse-green {
+  0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(46, 213, 115, 0.7); }
+  70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(46, 213, 115, 0); }
+  100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(46, 213, 115, 0); }
+}
+
+.map-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .map-layout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.map-frame-container {
+  position: relative;
+  width: 100%;
+  height: 380px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #020b24;
+}
+
+.map-frame-container iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  filter: contrast(1.1) brightness(0.9) saturate(1.2);
+}
+
+.map-overlay-stats {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+
+.map-stat-chip {
+  background: rgba(1, 8, 31, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #ffffff !important;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-fleet-roster {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 12px;
+  height: 380px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-fleet-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.map-fleet-item:hover,
+.map-fleet-item.selected {
+  background: rgba(255, 115, 0, 0.12);
+  border-color: rgba(255, 115, 0, 0.4);
+}
+
+.fleet-tech-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fleet-tech-details h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff !important;
+}
+
+.fleet-tech-details p {
+  margin: 2px 0 0 0;
+  font-size: 10px;
+  color: #b8c4db !important;
+}
+
+/* 15. Operations Manager Log Out Button */
+.btn-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 18px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  background: rgba(231, 76, 60, 0.15);
+  color: #ff6b6b !important;
+  border: 1px solid rgba(231, 76, 60, 0.4);
+  cursor: pointer;
+  transition: all 0.25s ease;
+  width: auto;
+}
+
+.btn-logout:hover {
+  background: rgba(231, 76, 60, 0.35);
+  border-color: #ff6b6b;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(231, 76, 60, 0.4);
+  transform: translateY(-1px);
+}
+
+.btn-logout svg {
+  stroke: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.btn-logout:hover svg {
+  transform: translateX(2px);
+}
+
+/* 16. Expandable Feeds & "More" Buttons */
+.feed-expandable {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 0.4s ease, opacity 0.3s ease;
+}
+
+.feed-expandable.expanded {
+  max-height: 800px;
+  opacity: 1;
+}
+
+.btn-more-feed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  color: #b8c4db !important;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-more-feed:hover {
+  background: rgba(255, 115, 0, 0.12);
+  border-color: var(--app-logo, #ff7300);
+  color: #ffffff !important;
+}
+
+.btn-more-feed svg {
+  transition: transform 0.25s ease;
+}
+
+.btn-more-feed.active svg {
+  transform: rotate(180deg);
+}
+
+.more-link-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: rgba(52, 152, 219, 0.1);
+  border: 1px solid rgba(52, 152, 219, 0.3);
+  border-radius: 6px;
+  color: #54a0ff !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.more-link-btn:hover {
+  background: rgba(52, 152, 219, 0.25);
+  border-color: #54a0ff;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+/* 17. Priority Badges for Dispatch Triage */
+.priority-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.priority-pill.critical {
+  background: rgba(231, 76, 60, 0.2);
+  color: #ff6b6b !important;
+  border: 1px solid rgba(231, 76, 60, 0.5);
+  animation: pulseCritical 2s infinite;
+}
+
+@keyframes pulseCritical {
+  0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4); }
+  70% { box-shadow: 0 0 0 6px rgba(231, 76, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+}
+
+.priority-pill.high {
+  background: rgba(255, 115, 0, 0.18);
+  color: #ff9f43 !important;
+  border: 1px solid rgba(255, 115, 0, 0.4);
+}
+
+.priority-pill.normal,
+.priority-pill.medium {
+  background: rgba(52, 152, 219, 0.18);
+  color: #54a0ff !important;
+  border: 1px solid rgba(52, 152, 219, 0.4);
+}
+
+.priority-pill.low {
+  background: rgba(46, 213, 115, 0.15);
+  color: #2ed573 !important;
+  border: 1px solid rgba(46, 213, 115, 0.35);
+}
+
+/* 18. Truck Spare Parts Stock Tags */
+.truck-stock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.truck-stock-tag.in-stock {
+  background: rgba(46, 213, 115, 0.12);
+  color: #2ed573 !important;
+  border: 1px solid rgba(46, 213, 115, 0.3);
+}
+
+.truck-stock-tag.hub-stock {
+  background: rgba(255, 165, 2, 0.12);
+  color: #ffa502 !important;
+  border: 1px solid rgba(255, 165, 2, 0.3);
+}
+
+.truck-stock-tag.order-req {
+  background: rgba(231, 76, 60, 0.12);
+  color: #ff6b6b !important;
+  border: 1px solid rgba(231, 76, 60, 0.3);
+}
+
+/* 19. Dispatcher KPI Ribbon */
+.dispatcher-kpi-ribbon {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media screen and (max-width: 900px) {
+  .dispatcher-kpi-ribbon {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.dispatcher-kpi-card {
+  background: var(--app-container, #0c1635);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dispatcher-kpi-info h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: #b8c4db !important;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.dispatcher-kpi-info span {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff !important;
+  margin-top: 4px;
+  display: block;
+}
+
+.dispatcher-kpi-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 20. AI Recommendation & Customer Alert Buttons */
+.ai-match-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: rgba(46, 213, 115, 0.18);
+  border: 1px solid #2ed573;
+  color: #2ed573 !important;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.btn-whatsapp-ping {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: rgba(37, 211, 102, 0.15);
+  border: 1px solid #25d366;
+  color: #25d366 !important;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-whatsapp-ping:hover {
+  background: #25d366;
+  color: #01081f !important;
+  transform: translateY(-1px);
+}
+
+.van-part-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: #ffffff !important;
+}
+
+/* 21. Perfect Alignment of Completed Repair Services with Assigned Field Technicians */
+.chart-row.two.align-techs-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.chart-row.two.align-techs-row .chart-container-wrapper.big {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  max-width: 68%;
+}
+
+.chart-row.two.align-techs-row .chart-container.align-techs-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex: 1;
+  box-sizing: border-box;
+}
+
+.chart-row.two.align-techs-row .chart-container.align-techs-card .line-chart {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  height: 100%;
+  position: relative;
+  margin-top: 10px;
+}
+
+.chart-row.two.align-techs-row .chart-container.align-techs-card .line-chart canvas {
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1;
+}
+
+.chart-row.two.align-techs-row .chart-container-wrapper.small {
+  display: flex;
+  flex-direction: column;
+  width: 32%;
+}
+
+.chart-row.two.align-techs-row .chart-container-wrapper.small .chart-container.applicants {
+  flex: 1;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+/* 22. Service Analytics: Perfect Alignment of Revenue vs Parts Cost & Fault Category Distribution */
+.chart-row.two.analytics-charts-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.chart-row.two.analytics-charts-row .chart-container-wrapper.big {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  max-width: 65%;
+}
+
+.chart-row.two.analytics-charts-row .chart-container-wrapper.small {
+  display: flex;
+  flex-direction: column;
+  width: 35%;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex: 1;
+  box-sizing: border-box;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card .line-chart {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 290px;
+  height: 100%;
+  position: relative;
+  margin-top: 14px;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card .line-chart canvas {
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card .doughnut-chart-wrapper {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 190px;
+  max-height: 220px;
+  position: relative;
+  margin-top: 10px;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card .doughnut-chart-wrapper canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 210px;
+}
+
+.chart-row.two.analytics-charts-row .chart-container.analytics-chart-card .custom-legend {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media screen and (max-width: 960px) {
+  .chart-row.two.analytics-charts-row {
+    flex-direction: column;
+  }
+  .chart-row.two.analytics-charts-row .chart-container-wrapper.big,
+  .chart-row.two.analytics-charts-row .chart-container-wrapper.small {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+/* 23. Technician Fleet Table: Precise Column Alignment */
+#techTable th.ch-index-th,
+#techTable td.ch-index-td {
+  width: 48px !important;
+  min-width: 48px !important;
+  max-width: 56px !important;
+  text-align: center !important;
+  padding: 10px 4px !important;
+}
+
+#techTable th:nth-child(2),
+#techTable td:nth-child(2) {
+  width: 250px;
+  min-width: 240px;
+  text-align: left;
+  vertical-align: middle;
+  padding-left: 16px;
+}
+
+#techTable th {
+  vertical-align: middle;
+}
+
+#techTable td {
+  vertical-align: middle;
+}
+
+/* 24. Table Control Row & Category Header Layout */
+.ch-table-control-row th {
+  background: #020a24 !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid rgba(255, 115, 0, 0.25) !important;
+  text-transform: none !important;
+  font-weight: normal !important;
+  letter-spacing: normal !important;
+}
+
+.ch-index-th,
+.ch-index-td {
+  width: 48px !important;
+  min-width: 48px !important;
+  max-width: 56px !important;
+  text-align: center !important;
+  font-family: monospace !important;
+  font-weight: 700 !important;
+  color: #ff7300 !important;
+}
+
+.ch-action-th,
+.ch-action-td {
+  width: 90px !important;
+  min-width: 90px !important;
+  text-align: center !important;
+}
+
+/* Action Buttons in Smart Table Rows */
+.table-action-btns {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  vertical-align: middle !important;
+}
+
+.btn-action-edit,
+.btn-action-delete,
+.btn-action-chat {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: #9ca3af !important;
+  font-size: 12px !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
+}
+
+.btn-action-edit:hover {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #38bdf8 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.3) !important;
+}
+
+.btn-action-chat:hover {
+  background: rgba(255, 115, 0, 0.16) !important;
+  border-color: rgba(255, 115, 0, 0.5) !important;
+  color: #ff7300 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 8px rgba(255, 115, 0, 0.3) !important;
+}
+
+.btn-action-delete:hover {
+  background: rgba(255, 71, 87, 0.16) !important;
+  border-color: rgba(255, 71, 87, 0.5) !important;
+  color: #ff4757 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 8px rgba(255, 71, 87, 0.3) !important;
+}
+
+.btn-action-edit:active,
+.btn-action-delete:active,
+.btn-action-chat:active {
+  transform: translateY(0) !important;
+}
+
+.btn-action-edit i,
+.btn-action-delete i,
+.btn-action-chat i,
+.btn-action-edit svg,
+.btn-action-delete svg,
+.btn-action-chat svg {
+  pointer-events: none !important;
+  font-size: 12px !important;
+}
+
+.ch-table-category-row th {
+  background: #051340 !important;
+  color: #9ca3af !important;
+  padding: 11px 12px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.6px !important;
+  user-select: none !important;
+  white-space: nowrap !important;
+}
+
+.ch-table-outer-wrapper {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.ch-table-toolbar {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 12px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 4px 0 8px 0 !important;
+  position: static !important;
+  flex-shrink: 0 !important;
+}
+
+.ch-toolbar-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex: 1 1 260px !important;
+}
+
+.ch-toolbar-search {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 !important;
+  max-width: 320px !important;
+}
+
+.ch-search-icon {
+  position: absolute !important;
+  left: 10px !important;
+  font-size: 13px !important;
+  pointer-events: none !important;
+}
+
+.toolbar-input {
+  margin-top: 0 !important;
+  padding-left: 32px !important;
+  padding-right: 28px !important;
+}
+
+.ch-clear-search {
+  position: absolute !important;
+  right: 8px !important;
+  background: none !important;
+  border: none !important;
+  color: #9ca3af !important;
+  cursor: pointer !important;
+}
+
+.ch-add-new-btn {
+  white-space: nowrap !important;
+  background: #2ed573 !important;
+  color: #01081f !important;
+  font-weight: 700 !important;
+}
+
+.ch-toolbar-sort {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.ch-toolbar-label {
+  font-size: 12px !important;
+  color: #9ca3af !important;
+}
+
+.toolbar-select {
+  margin-top: 0 !important;
+  width: auto !important;
+  min-width: 140px !important;
+}
+
+.ch-toolbar-per-page {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.ch-per-page-select {
+  margin-top: 0 !important;
+  width: auto !important;
+  min-width: 60px !important;
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+}
+
+.ch-toolbar-layout-view {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.ch-view-icon-select-wrapper {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 36px !important;
+  height: 32px !important;
+  overflow: hidden !important;
+  border-radius: 6px !important;
+  flex-shrink: 0 !important;
+  background: #051340 !important;
+  border: 1px solid rgba(255, 115, 0, 0.45) !important;
+  transition: all 0.2s ease !important;
+}
+
+.ch-view-icon-select-wrapper:hover {
+  border-color: #ff7300 !important;
+  box-shadow: 0 0 10px rgba(255, 115, 0, 0.35) !important;
+}
+
+.ch-view-icon-display {
+  padding: 0 !important;
+  font-size: 14px !important;
+  height: 32px !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #ff7300 !important;
+  border: none !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  box-sizing: border-box !important;
+}
+
+.ch-view-icon-display:hover {
+  color: #ffffff !important;
+}
+
+select.ch-layout-view-select {
+  position: absolute !important;
+  inset: 0 !important;
+  opacity: 0 !important;
+  width: 36px !important;
+  min-width: 0 !important;
+  max-width: 36px !important;
+  height: 32px !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 2 !important;
+  border: none !important;
+  background: #051340 !important;
+  color: #ff7300 !important;
+}
+
+select.ch-layout-view-select option {
+  background-color: #051340 !important;
+  color: #ffffff !important;
+  padding: 6px 12px !important;
+}
+
+.ch-table-bottom-bar {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  width: 100% !important;
+  padding: 8px 0 2px 0 !important;
+  margin-top: 4px !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+.ch-pagination-nav {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: rgba(5, 19, 64, 0.6) !important;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.ch-page-label {
+  font-size: 11.5px !important;
+  color: #9ca3af !important;
+  white-space: nowrap !important;
+  font-family: monospace !important;
+}
+
+.ch-prev-page,
+.ch-next-page {
+  padding: 3px 8px !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+
+.ch-prev-page:disabled,
+.ch-next-page:disabled {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+}
+
+/* ==========================================================================
+   Table Spacing Consistency & Resizable Columns (Excel / Google Docs Style)
+   ========================================================================== */
+.legacy-table-scroll,
+.ch-table-scroll-container {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  position: relative !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #ff7300 rgba(5, 19, 64, 0.8) !important;
+}
+
+.legacy-table-scroll::-webkit-scrollbar,
+.ch-table-scroll-container::-webkit-scrollbar {
+  width: 7px;
+  height: 8px;
+}
+
+.legacy-table-scroll::-webkit-scrollbar-track,
+.ch-table-scroll-container::-webkit-scrollbar-track {
+  background: rgba(1, 8, 31, 0.7);
+  border-radius: 4px;
+}
+
+.legacy-table-scroll::-webkit-scrollbar-thumb,
+.ch-table-scroll-container::-webkit-scrollbar-thumb {
+  background: #ff7300;
+  border-radius: 4px;
+}
+
+.orders-table,
+.ch-paginated-table,
+#techTable,
+#ordersTable,
+#partsTable,
+#aiTable,
+#regionalHubsTable {
+  table-layout: fixed !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+}
+
+.ch-table-category-row th {
+  position: relative !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+  padding: 10px 14px !important;
+  white-space: nowrap !important;
+  user-select: none !important;
+}
+
+.orders-table td,
+.ch-paginated-table td {
+  padding: 10px 14px !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+/* Draggable Column Resizer Handle (Like Excel / Docs) */
+.ch-col-resizer {
+  position: absolute !important;
+  top: 0 !important;
+  right: -4px !important;
+  width: 9px !important;
+  bottom: 0 !important;
+  cursor: col-resize !important;
+  user-select: none !important;
+  z-index: 100 !important;
+  background: transparent !important;
+  transition: background 0.15s ease !important;
+}
+
+.ch-col-resizer:hover,
+.ch-col-resizer.resizing {
+  background: #ff7300 !important;
+  box-shadow: 0 0 8px rgba(255, 115, 0, 0.9) !important;
+}
+
+/* ==========================================================================
+   Standard View vs Compact View Layout Transformation
+   ========================================================================== */
+/* Relocated badges are hidden in compact view */
+.tech-relocated-badges,
+.order-relocated-badges {
+  display: none !important;
+}
+
+/* In Standard View:
+   1. Hide separate Status, Customer Rating, 1st-Fix Rate, and Phone Number columns (Technicians) */
+.view-standard .ch-col-status,
+.view-standard .ch-col-rating,
+.view-standard .ch-col-fixrate,
+.view-standard .ch-col-phone-only {
+  display: none !important;
+}
+
+/* 2. Hide separate Urgency, Priority, and Parts Stock columns (Smart Orders) */
+.view-standard .ch-col-urgency,
+.view-standard .ch-col-priority,
+.view-standard .ch-col-parts {
+  display: none !important;
+}
+
+.view-standard .order-relocated-badges {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 3px !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+}
+
+.view-standard .order-relocated-badges > * {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.view-standard .ch-col-client {
+  min-width: 270px !important;
+}
+
+/* Standalone Phone Number Column: ONLY shown in Compact View */
+th.ch-col-phone-only,
+td.ch-col-phone-only {
+  display: none;
+}
+
+.view-compact th.ch-col-phone-only,
+.view-compact td.ch-col-phone-only {
+  display: table-cell !important;
+  width: 140px !important;
+  min-width: 130px !important;
+  vertical-align: middle !important;
+}
+
+/* Contact Column Header: "Contact" in Standard View, "Email" in Compact View */
+.view-standard .contact-header-compact {
+  display: none !important;
+}
+
+.view-standard .contact-header-standard {
+  display: inline !important;
+}
+
+.view-compact .contact-header-standard {
+  display: none !important;
+}
+
+.view-compact .contact-header-compact {
+  display: inline !important;
+}
+
+/* Primary Certifications Column Width */
+th.ch-col-certs,
+td.ch-col-certs {
+  width: 180px !important;
+  min-width: 170px !important;
+}
+
+/* 2. Show the relocated badges inside the Technician cell:
+   Row 1: fullname
+   Row 2: location
+   Row 3: availability, rating and 1st fix rate */
+.view-standard .tech-relocated-badges {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 3px !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+}
+
+.view-standard .tech-relocated-badges > * {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.view-standard .ch-col-tech {
+  min-width: 340px !important;
+}
+
+.view-standard .tech-avatar-img {
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  max-width: 56px !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  border: 2px solid rgba(255, 115, 0, 0.45) !important;
+  flex-shrink: 0 !important;
+}
+
+.view-compact .tech-avatar-img {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  flex-shrink: 0 !important;
+}
+
+.view-standard .tech-info-col {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.view-compact .tech-info-col {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 3px !important;
+}
+
+/* Contact Column in Standard vs Compact Views */
+.view-compact .tech-contact-box .tech-contact-phone {
+  display: none !important;
+}
+
+.view-compact .tech-contact-box .tech-contact-email {
+  display: block !important;
+  font-size: 11.5px !important;
+  color: #38bdf8 !important;
+  font-family: monospace !important;
+  white-space: nowrap !important;
+}
+
+.view-standard .tech-contact-box {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  min-height: 48px !important;
+}
+
+.view-standard .tech-contact-box .tech-contact-email {
+  display: block !important;
+  font-size: 11.5px !important;
+  color: #38bdf8 !important;
+  font-family: monospace !important;
+  white-space: nowrap !important;
+  line-height: 1.2 !important;
+}
+
+.view-standard .tech-contact-box .tech-contact-phone {
+  display: block !important;
+  font-size: 11px !important;
+  color: #9ca3af !important;
+  font-family: monospace !important;
+  white-space: nowrap !important;
+  line-height: 1.2 !important;
+}
+
+.view-standard .ch-col-contact {
+  min-width: 190px !important;
+}
+
+.tech-mini-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1.5px 6px !important;
+  border-radius: 4px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+.tech-mini-rating {
+  background: rgba(241, 196, 15, 0.15) !important;
+  border: 1px solid rgba(241, 196, 15, 0.4) !important;
+  color: #f1c40f !important;
+}
+
+.tech-mini-fix {
+  background: rgba(46, 213, 113, 0.15) !important;
+  border: 1px solid rgba(46, 213, 113, 0.4) !important;
+  color: #2ed573 !important;
+}
+
+/* Reset Column Widths Button in Toolbar */
+.ch-toolbar-reset-widths {
+  display: flex !important;
+  align-items: center !important;
+  position: relative !important;
+  z-index: 5 !important;
+}
+
+.ch-reset-columns-btn {
+  white-space: nowrap !important;
+  font-size: 11px !important;
+  padding: 5px 10px !important;
+  color: #ff7300 !important;
+  border-color: rgba(255, 115, 0, 0.4) !important;
+  background: rgba(5, 19, 64, 0.8) !important;
+  cursor: pointer !important;
+  border-radius: 6px !important;
+  transition: all 0.2s ease !important;
+  position: relative !important;
+  z-index: 6 !important;
+}
+
+.ch-reset-columns-btn:hover {
+  background: rgba(255, 115, 0, 0.22) !important;
+  border-color: #ff7300 !important;
+  color: #fff !important;
+}
+
+/* ==========================================================================
+   Urgency & Emergency Pill Red Box Styling (Smart Orders & Diagnostics)
+   ========================================================================== */
+.urgency-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 3px 8px !important;
+  border-radius: 4px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  white-space: nowrap !important;
+}
+
+.urgency-pill.emergency,
+.urgency-pill.critical,
+.emergency-tag,
+span.urgency-pill:is([class*="emergency"], [class*="critical"]) {
+  background: rgba(255, 71, 87, 0.18) !important;
+  color: #ff4757 !important;
+  border: 1px solid #ff4757 !important;
+  box-shadow: 0 0 10px rgba(255, 71, 87, 0.35) !important;
+}
+
+.urgency-pill.high {
+  background: rgba(255, 115, 0, 0.18) !important;
+  color: #ff9f43 !important;
+  border: 1px solid rgba(255, 115, 0, 0.5) !important;
+}
+
+.urgency-pill.normal,
+.urgency-pill.medium {
+  background: rgba(52, 152, 219, 0.18) !important;
+  color: #54a0ff !important;
+  border: 1px solid rgba(52, 152, 219, 0.4) !important;
+}
+
+.urgency-pill.low {
+  background: rgba(46, 213, 115, 0.15) !important;
+  color: #2ed573 !important;
+  border: 1px solid rgba(46, 213, 115, 0.35) !important;
+}
+
+/* Fit viewport cleanly without app-main scrollbar on single-table full-page views (Technicians, AI Diagnostics) */
+.app-main:has(#techTable),
+.app-main:has(#aiTable) {
+  overflow-y: auto !important;
+}
+
+/* Smart Orders: Fit viewport cleanly while increasing table height by one row (~50px: 275px - 50px = 225px) */
+.app-main:has(#ordersTable),
+.app-main:has(.dispatcher-kpi-ribbon) {
+  overflow-y: auto !important;
+}
+
+.orders-table-wrapper:has(#ordersTable),
+.orders-table-wrapper:has([data-record-type="orders"]),
+.app-main:has(#ordersTable) .orders-table-wrapper,
+.app-main:has(.dispatcher-kpi-ribbon) .orders-table-wrapper {
+  max-height: none !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+}
+
+/* Selected row highlight on Smart Table */
+.orders-table tbody tr.selected-row,
+.orders-table-row.selected-row {
+  background: rgba(255, 115, 0, 0.16) !important;
+  border-left: 3px solid #ff7300 !important;
+}
+
+.orders-table tbody tr.selected-row td,
+.orders-table-row.selected-row td {
+  background: rgba(255, 115, 0, 0.08) !important;
+}
+
+/* App-Right Selected Record Inspector Panel */
+.app-right-record-inspector {
+  padding: 18px 20px !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #ff7300 #01081f !important;
+}
+
+/* Enhanced spacing for Smart Orders App-Right sidebar & inspector */
+.app-right:has(.smart-order-inspector),
+.app-container:has(.smart-orders-table-card) .app-right {
+  flex-basis: 360px !important;
+  min-width: 360px !important;
+  width: 360px !important;
+}
+
+.smart-order-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 24px;
+}
+
+/* Hide standalone Status column in Standard View (merged into Matched Tech) */
+.view-standard .ch-col-status,
+table.view-standard th.ch-col-status,
+table.view-standard td.ch-col-status {
+  display: none !important;
+}
+
+/* Action Icon Buttons for Smart Dispatch & Live Track */
+.btn-dispatch-icon:hover {
+  background: rgba(255, 115, 0, 0.35) !important;
+  border-color: #ff7300 !important;
+  box-shadow: 0 0 10px rgba(255, 115, 0, 0.5) !important;
+  transform: translateY(-1px);
+}
+
+.btn-livetrack-icon:hover {
+  background: rgba(52, 152, 219, 0.35) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.5) !important;
+  transform: translateY(-1px);
+}
+
+/* Spinner Animation for Telemetry Transmission */
+@keyframes chSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ch-spinner {
+  animation: chSpin 0.9s linear infinite;
+}
+
+/* Smart Dispatch & Live Fleet Radar Modal Polish */
+.smart-dispatch-modal,
+.live-tracking-modal {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 30px rgba(255, 115, 0, 0.15) !important;
+  border: 1px solid rgba(255, 115, 0, 0.35) !important;
+}
+
+.live-tracking-modal {
+  border-color: rgba(52, 152, 219, 0.4) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 35px rgba(52, 152, 219, 0.2) !important;
+}
+
+.app-right-record-inspector::-webkit-scrollbar {
+  width: 6px !important;
+}
+
+.app-right-record-inspector::-webkit-scrollbar-thumb {
+  background: rgba(255, 115, 0, 0.5) !important;
+  border-radius: 3px !important;
+}
+
+.ch-inspector-section {
+  transition: border-color 0.2s ease, background 0.2s ease !important;
+}
+
+.ch-inspector-section:hover {
+  border-color: rgba(255, 115, 0, 0.45) !important;
+  background: rgba(5, 19, 64, 0.85) !important;
+}
+
+.ch-view-icon-select-btn:hover {
+  border-color: #ff7300 !important;
+  box-shadow: 0 0 10px rgba(255, 115, 0, 0.35) !important;
+}
+
+.ch-layout-option-item:hover {
+  background: rgba(255, 115, 0, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* Add visible scrollbar to Price Settings and Service Analytics */
+.app-main:has(#partsTable),
+.app-main:has(#regionalHubsTable),
+.app-main:has(.settings-grid),
+.app-main:has(.analytics-toolbar),
+.app-main:has(.analytics-charts-row) {
+  overflow-y: scroll !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #ff7300 #01081f !important;
+}
+
+/* Custom Webkit scrollbar for app-main */
+.app-main::-webkit-scrollbar {
+  width: 8px !important;
+  height: 8px !important;
+  display: block !important;
+}
+
+.app-main::-webkit-scrollbar-track {
+  background: #01081f !important;
+}
+
+.app-main::-webkit-scrollbar-thumb {
+  background: #ff7300 !important;
+  border-radius: 4px !important;
+  border: 1px solid #01081f !important;
+}
+
+.app-main::-webkit-scrollbar-thumb:hover {
+  background: #ff9f43 !important;
+}
+
+/* Part SKU Narrow Column */
+.ch-col-sku {
+  width: 85px !important;
+  max-width: 90px !important;
+  min-width: 75px !important;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+/* CyberHub Add & Delete Modal Forms (Aligned with CyberHub Old layout) */
+.dispatch-modal-overlay,
+.ch-crud-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(1, 8, 31, 0.85);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.dispatch-modal,
+.ch-crud-modal {
+  background: #151c32;
+  border: 1px solid rgba(255, 115, 0, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 0 24px rgba(255, 115, 0, 0.15);
+  width: 100%;
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
+  color: #fff;
+  padding: 22px;
+  animation: chModalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes chModalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-header,
+.ch-crud-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 16px;
+}
+
+.modal-header h3,
+.ch-crud-modal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.modal-close,
+.ch-modal-close-btn,
+.ch-crud-modal-header .close-btn {
+  background: none;
+  border: none;
+  color: #b8c4db;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  line-height: 1;
+  transition: color 0.15s ease;
+}
+
+.modal-close:hover,
+.ch-modal-close-btn:hover,
+.ch-crud-modal-header .close-btn:hover {
+  color: #ff7300;
+}
+
+.modal-order-tag {
+  color: var(--app-logo, #ff7300);
+  font-family: monospace;
+  font-weight: 700;
+  font-size: 13.5px;
+  margin: 0 0 14px 0;
+  padding: 4px 10px;
+  background: rgba(255, 115, 0, 0.1);
+  border: 1px solid rgba(255, 115, 0, 0.25);
+  border-radius: 6px;
+  display: inline-block;
+}
+
+.modal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.modal-label {
+  font-size: 11px;
+  color: #b8c4db;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 5px;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.btn-cancel {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #b8c4db;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+/* Truck Spare Parts Stock Tags from CyberHub Old */
+.truck-stock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.truck-stock-tag.in-stock {
+  background: rgba(46, 213, 115, 0.12);
+  color: #2ed573 !important;
+  border: 1px solid rgba(46, 213, 115, 0.3);
+}
+
+.truck-stock-tag.hub-stock {
+  background: rgba(255, 165, 2, 0.12);
+  color: #ffa502 !important;
+  border: 1px solid rgba(255, 165, 2, 0.3);
+}
+
+.btn-whatsapp-ping {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: rgba(37, 211, 102, 0.15);
+  border: 1px solid #25d366;
+  color: #25d366 !important;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-whatsapp-ping:hover {
+  background: #25d366;
+  color: #01081f !important;
+  transform: translateY(-1px);
+}
+
+.matched-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 115, 0, 0.2);
+  margin-top: 6px;
+}
+
+.matched-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--app-logo, #ff7300);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.ch-crud-form {
+  padding: 0;
+}
+
+.ch-crud-form .form-group {
+  margin-bottom: 14px;
+}
+
+.ch-crud-form label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b8c4db;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.btn-action-edit,
+.btn-action-delete,
+.btn-action-chat {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: 4px 7px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.btn-action-edit:hover {
+  background: rgba(255, 115, 0, 0.2);
+  border-color: #ff7300;
+}
+
+.btn-action-chat:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+}
+
+.btn-action-delete:hover {
+  background: rgba(255, 71, 87, 0.25);
+  border-color: #ff4757;
+}
+
+/* User Profile Picture Dropdown Menu */
+.ch-user-profile-dropdown {
+  animation: chDropdownSlide 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes chDropdownSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ch-dropdown-item {
+  transition: all 0.15s ease !important;
+}
+
+.ch-dropdown-item:hover {
+  background: rgba(255, 115, 0, 0.18) !important;
+  color: #ffffff !important;
+}

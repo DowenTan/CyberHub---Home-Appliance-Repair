@@ -1,0 +1,3 @@
+export type Address = { id: string; label: string | null; recipient_name: string | null; phone: string | null; address_line_1: string; address_line_2: string | null; city: string; state: string; postcode: string; country: string; access_notes: string | null; is_default: boolean; latitude: number | null; longitude: number | null }
+export const formatAddress = (a: Address) => [a.address_line_1, a.address_line_2, `${a.postcode} ${a.city}`, a.state, a.country].filter(Boolean).join(', ')
+export const newId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const v = Math.floor(Math.random() * 16); return (c === 'x' ? v : (v & 3) | 8).toString(16) })

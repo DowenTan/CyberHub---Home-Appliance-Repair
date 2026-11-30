@@ -1,0 +1,191 @@
+/* =========================================
+   Price Settings Specific Styles
+   (Shared elements imported from components.css)
+   ========================================= */
+
+/* Top KPI Grid */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.setting-card {
+  background-color: var(--app-bg-dark);
+  border-radius: 10px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: border-color 0.2s;
+}
+
+.setting-card:hover {
+  border-color: rgba(255, 115, 0, 0.3);
+}
+
+.setting-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.setting-card-header h3 {
+  margin: 0;
+  font-size: 14px;
+  color: #fff;
+  font-weight: 500;
+}
+
+.setting-desc {
+  font-size: 11px;
+  color: #b8c4db;
+  margin: 0 0 16px 0;
+  line-height: 1.4;
+  height: 32px;
+}
+
+/* Custom Input Groups */
+.input-group {
+  display: flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.input-group:focus-within {
+  border-color: var(--app-logo);
+}
+
+.input-prefix, .input-suffix {
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #b8c4db;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.price-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+  width: 100%;
+}
+
+/* Table Inline Inputs */
+.table-input-group {
+  display: flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  padding: 4px 8px;
+  width: 90px;
+}
+
+.tbl-input {
+  background: transparent;
+  border: none;
+  color: #fff;
+  width: 100%;
+  outline: none;
+  font-size: 13px;
+  text-align: right;
+}
+
+.table-input-group:focus-within {
+  border-color: var(--app-logo);
+}
+
+.final-price {
+  font-size: 15px;
+}
+
+/* Toggle Switch CSS */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 20px;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(255, 255, 255, 0.1);
+  transition: .2s;
+  border-radius: 20px;
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: .2s;
+  border-radius: 50%;
+}
+
+input:checked + .slider {
+  background-color: #2ed573;
+}
+
+input:checked + .slider:before {
+  transform: translateX(20px);
+}
+
+/* Base Component Inheritances */
+#partSearch {
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 115, 0, 0.2);
+  border-radius: 6px;
+  color: #fff;
+  padding: 8px 14px;
+  font-size: 13px;
+  outline: none;
+}
+#partSearch:focus { border-color: var(--app-logo); }
+
+@media screen and (max-width: 1180px) {
+  .settings-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media screen and (max-width: 650px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Add scrollbar to price settings */
+.app-main,
+.app-main:has(#partsTable),
+.app-main:has(.settings-grid) {
+  overflow-y: scroll !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #ff7300 #01081f !important;
+}
+
+.orders-table-wrapper {
+  max-height: calc(100vh - 225px) !important;
+  height: auto !important;
+  min-height: 480px !important;
+}

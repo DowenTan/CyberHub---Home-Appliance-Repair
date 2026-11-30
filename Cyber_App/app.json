@@ -1,0 +1,80 @@
+{
+  "expo": {
+    "name": "CyberHub",
+    "slug": "cyberhub",
+    "scheme": "cyberhub",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/cyberhub_icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#07182B",
+        "foregroundImage": "./assets/cyberhub_adaptive_safe.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.jundt1803.cyberhub",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.CAMERA"
+      ],
+      "runtimeVersion": "1.0.0-google-signin-passkey"
+    },
+    "web": {
+      "favicon": "./assets/cyberhub_icon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow CyberHub to help you choose a service address when you tap Use my current location.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow CyberHub to select a profile photo.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow CyberHub to access your camera for appliance photos.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "updates",
+          "color": "#FF9B1B"
+        }
+      ],
+      "expo-sqlite",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#040B16",
+          "image": "./assets/cyberhubapp_icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f674cf23-cd40-4717-a48a-4eef6c3028fb"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f674cf23-cd40-4717-a48a-4eef6c3028fb"
+    }
+  }
+}

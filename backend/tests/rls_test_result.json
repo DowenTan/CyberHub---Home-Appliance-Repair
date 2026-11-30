@@ -1,0 +1,8 @@
+{
+  "nonRlsTables": [],
+  "sparePartsViewHidesCost": true,
+  "userBIsolationPassed": true,
+  "techUpdatePassed": true,
+  "profileEscalationBlocked": true,
+  "userRolesMutationBlocked": true
+}

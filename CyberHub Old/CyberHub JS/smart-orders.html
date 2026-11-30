@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>CyberHub Admin - Smart Order Management</title>
+    <link rel="stylesheet" href="https://public.codepenassets.com/css/normalize-5.0.0.min.css">
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./components.css">
+    <link rel="stylesheet" href="./smart-orders.css">
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- Left Sidebar Navigation -->
+      <div class="app-left">
+        <button class="close-menu">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="app-logo">
+          <!-- CyberHub Shield / Bolt Icon -->
+          <img src="./image/MainLogo.png" height="56px" alt="CyberHub Logo">
+        </div>
+        <ul class="nav-list">
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="index.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-columns"><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/></svg>
+              Command Center
+            </a>
+          </li>
+          <li class="nav-list-item active">
+            <a class="nav-list-link" href="smart-orders.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-tool"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              Smart Orders
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="technicians.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-users"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Technicians
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="ai-diagnostics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-cpu"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+              AI Diagnostics
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="service-analytics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-pie-chart"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+              Service Analytics
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="price-settings.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Price Settings
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Main Content Area -->
+      <div class="app-main">
+        <div class="main-header-line">
+          <h1>Smart Order Management</h1>
+          <div class="order-controls">
+            <input type="text" id="orderSearch" placeholder="Search Order ID, Appliance, or Client...">
+            <div class="action-buttons">
+              <button class="open-right-area">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-activity"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </button>
+              <button class="menu-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-menu"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dispatcher Operations KPI Ribbon -->
+        <div class="dispatcher-kpi-ribbon">
+          <div class="dispatcher-kpi-card">
+            <div class="dispatcher-kpi-info">
+              <h3>Pending Dispatch</h3>
+              <span style="color: #ffa502;">8 Orders</span>
+            </div>
+            <div class="dispatcher-kpi-icon" style="background: rgba(255, 165, 2, 0.15); color: #ffa502;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+          </div>
+          <div class="dispatcher-kpi-card">
+            <div class="dispatcher-kpi-info">
+              <h3>🚨 Emergency / Urgent</h3>
+              <span style="color: #ff6b6b;">6 Active</span>
+            </div>
+            <div class="dispatcher-kpi-icon" style="background: rgba(231, 76, 60, 0.15); color: #ff6b6b;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+          </div>
+          <div class="dispatcher-kpi-card">
+            <div class="dispatcher-kpi-info">
+              <h3>Active In-Transit</h3>
+              <span style="color: #3498db;">11 Field Techs</span>
+            </div>
+            <div class="dispatcher-kpi-icon" style="background: rgba(52, 152, 219, 0.15); color: #3498db;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            </div>
+          </div>
+          <div class="dispatcher-kpi-card">
+            <div class="dispatcher-kpi-info">
+              <h3>Van Parts Stocked</h3>
+              <span style="color: #2ed573;">92% Ready</span>
+            </div>
+            <div class="dispatcher-kpi-icon" style="background: rgba(46, 213, 115, 0.15); color: #2ed573;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter / Metrics Quick Bar -->
+        <div class="orders-filter-bar">
+          <div class="filter-tab active" data-filter="all">All Orders (22)</div>
+          <div class="filter-tab" data-filter="emergency" style="color: #ff6b6b; font-weight: 600;">🚨 Emergency (6)</div>
+          <div class="filter-tab" data-filter="pending">Pending Dispatch (8)</div>
+          <div class="filter-tab" data-filter="dispatched">In Route / Active (11)</div>
+          <div class="filter-tab" data-filter="completed">Completed (7)</div>
+        </div>
+
+        <!-- Orders Table Card -->
+        <div class="orders-table-wrapper">
+          <table class="orders-table">
+            <thead>
+              <tr class="ch-table-category-row">
+                <th class="ch-index-th" style="width: 44px; min-width: 44px; text-align: center; color: #ff7300; font-weight: 700;">#</th>
+                <th>Order ID</th>
+                <th>Date Category</th>
+                <th>Client & Location</th>
+                <th>Appliance & Reported Issue</th>
+                <th>Urgency</th>
+                <th>Priority</th>
+                <th>Parts Stock</th>
+                <th>Matched Tech</th>
+                <th>Status</th>
+                <th class="ch-action-th" style="text-align: center; width: 80px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- 1. ORD-5031 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">1</td>
+                <td class="order-id">#ORD-5031</td>
+                <td><span class="date-category-tag today">Today</span><div style="font-size:10px; color:#6b7280; margin-top:2px;">09:15 AM</div></td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Sarah Jenkins</span>
+                    <span class="client-loc">Mont Kiara, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Samsung French-Door Refrigerator</span>
+                    <span class="fault-desc">Evaporator fan frost choke, upper cooling failing</span>
+                  </div>
+                </td>
+                <td><span class="urgency-pill critical">CRITICAL</span></td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1543965170-4c01a586684e?auto=format&fit=crop&w=300&q=80" alt="Satou Kenji" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Satou Kenji</p>
+                      <span class="tech-meta">98% Match • 2.4 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5031', 'Satou Kenji', 'Samsung French-Door Refrigerator', 'Mont Kiara, KL', 'Evaporator Fan Motor & Sensor', 'Van Stocked (Ready)', '98%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5031" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5031" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 2. ORD-5030 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">2</td>
+                <td class="order-id">#ORD-5030</td>
+                <td><span class="date-category-tag today">Today</span><div style="font-size:10px; color:#6b7280; margin-top:2px;">10:30 AM</div></td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Ahmad Faiz</span>
+                    <span class="client-loc">Cheras, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Panasonic AC (1.5HP)</span>
+                    <span class="fault-desc">Not cooling, blinking timer light</span>
+                  </div>
+                </td>
+                <td><span class="urgency-pill urgent">URGENT</span></td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80" alt="Ahmad Razak" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Ahmad Razak</p>
+                      <span class="tech-meta">95% Match • 3.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill in-transit">In Route</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5030', 'Ahmad Razak', 'Panasonic AC (1.5HP)', 'Cheras, KL', 'Compressor Thermistor & Capacitor', 'Van Stocked (Ready)', '95%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5030" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5030" title="Delete Record">🗑️</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 3. ORD-5029-B -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">3</td>
+                <td class="order-id">#ORD-5029-B</td>
+                <td><span class="date-category-tag today">Today</span><div style="font-size:10px; color:#6b7280; margin-top:2px;">11:15 AM</div></td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Brandon Tan</span>
+                    <span class="client-loc">Subang Jaya, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">LG DirectDrive 10kg Washer</span>
+                    <span class="fault-desc">OE Error Code: Drain pump seized, drum overflowing</span>
+                  </div>
+                </td>
+                <td><span class="urgency-pill critical">CRITICAL</span></td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80" alt="Ahmad Razak" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Ahmad Razak</p>
+                      <span class="tech-meta">94% Match • 4.1 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5029-B', 'Ahmad Razak', 'LG DirectDrive 10kg Washer', 'Subang Jaya, Selangor', 'Universal Drain Pump 12V', 'Van Stocked (Ready)', '94%')">Live Track</button>
+                </td>
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5029-B" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5029-B" title="Delete Record">🗑️</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 3. ORD-5029 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">3</td>
+                <td class="order-id">#ORD-5029</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Evelyn Chew</span>
+                    <span class="client-loc">Cheras, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Daikin Inverter 2.0HP R32</span>
+                    <span class="fault-desc">U4 communication error, indoor blower fan offline</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag hub-stock">Hub Pickup</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=300&q=80" alt="Chloe Lim" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Chloe Lim</p>
+                      <span class="tech-meta">99% Match • 1.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5029', 'Chloe Lim', 'Daikin Inverter 2.0HP R32', 'Cheras, KL', 'Inverter Outdoor Logic Board', 'Hub Stocked (En Route)', '99%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5029" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5029" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 4. ORD-5028 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">4</td>
+                <td class="order-id">#ORD-5028</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Harith Danial</span>
+                    <span class="client-loc">Bangsar South, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Bosch Series 6 Dishwasher</span>
+                    <span class="fault-desc">E15 Error: Base tray water leak detected</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80" alt="Marcus Vance" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Marcus Vance</p>
+                      <span class="tech-meta">91% Match • 5.0 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5028', 'Marcus Vance', 'Bosch Series 6 Dishwasher', 'Bangsar South, KL', 'Aquastop Valve & Gasket Kit', 'Van Stocked (Ready)', '91%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5028" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5028" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 5. ORD-5027 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">5</td>
+                <td class="order-id">#ORD-5027</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Wong Mei Ling</span>
+                    <span class="client-loc">Bangsar, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Panasonic EcoNavi Smart Fridge</span>
+                    <span class="fault-desc">Twist ice maker jammed, gear mechanism ticking</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?auto=format&fit=crop&w=300&q=80" alt="Farah Diana" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Farah Diana</p>
+                      <span class="tech-meta">97% Match • 2.9 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5027', 'Farah Diana', 'Panasonic EcoNavi Smart Fridge', 'Bangsar, KL', 'Ice Maker Ejector Gearbox', 'Van Stocked (Ready)', '97%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5027" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5027" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 6. ORD-5026 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">6</td>
+                <td class="order-id">#ORD-5026</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Jason Kumar</span>
+                    <span class="client-loc">Cyberjaya, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Electrolux UltimateCare Heat Pump Dryer</span>
+                    <span class="fault-desc">Drum belt squeaking on spin, cycle pauses</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill low">Low</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80" alt="Michelle Lee" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Michelle Lee</p>
+                      <span class="tech-meta">96% Match • 2.1 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5026', 'Michelle Lee', 'Electrolux Heat Pump Dryer', 'Cyberjaya, Selangor', 'Poly-V Drive Belt 1975H7', 'Van Stocked (Ready)', '96%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5026" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5026" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 7. ORD-5025 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">7</td>
+                <td class="order-id">#ORD-5025</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Faridah binti Kassim</span>
+                    <span class="client-loc">Shah Alam, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Hitachi Big French Inverter Fridge</span>
+                    <span class="fault-desc">Back wall thick frost, defrost heater open circuit</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80" alt="Vikram Singh" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Vikram Singh</p>
+                      <span class="tech-meta">95% Match • 3.7 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5025', 'Vikram Singh', 'Hitachi Big French Refrigerator', 'Shah Alam, Selangor', 'Defrost Sheath Heater Element', 'Van Stocked (Ready)', '95%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5025" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5025" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 8. ORD-5024 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">8</td>
+                <td class="order-id">#ORD-5024</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Lim Kok Seng</span>
+                    <span class="client-loc">Petaling Jaya, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Haier Direct Inverter Front-Load</span>
+                    <span class="fault-desc">Violent vibration trip, water pool on laundry floor</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=300&q=80" alt="Rachel Tan" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Rachel Tan</p>
+                      <span class="tech-meta">94% Match • 2.6 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5024', 'Rachel Tan', 'Haier Inverter Front-Load Washer', 'PJ Section 14', 'Heavy Friction Dampers x4', 'Van Stocked (Ready)', '94%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5024" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5024" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 9. ORD-5023 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">9</td>
+                <td class="order-id">#ORD-5023</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Nadiah Zulkifli</span>
+                    <span class="client-loc">Damansara Heights, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Toshiba Inverter Microwave Grill</span>
+                    <span class="fault-desc">Turntable motor dead, humming noise during heating</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80" alt="David Fernandez" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">David Fernandez</p>
+                      <span class="tech-meta">92% Match • 4.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill completed">Completed</span></td>
+                <td>
+                  <button class="btn-outline" onclick="alert('Order #ORD-5023 completed. Invoice #INV-8821 available.')">View Invoice</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5023" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5023" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 10. ORD-5022 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">10</td>
+                <td class="order-id">#ORD-5022</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Michael Chang</span>
+                    <span class="client-loc">Puchong, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Mitsubishi Heavy 2.5HP Inverter AC</span>
+                    <span class="fault-desc">Refrigerant gas leak, oily stain on copper service valve</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80" alt="Hafizuddin Bakar" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Hafizuddin Bakar</p>
+                      <span class="tech-meta">96% Match • 3.1 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5022', 'Hafizuddin Bakar', 'Mitsubishi 2.5HP Inverter AC', 'Puchong, Selangor', 'R410A Cyl + Precision Flare Nut', 'Van Stocked (Ready)', '96%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5022" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5022" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 11. ORD-5021 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">11</td>
+                <td class="order-id">#ORD-5021</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Derrick Ooi</span>
+                    <span class="client-loc">Kepong, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Sharp Mega Freezer Inverter</span>
+                    <span class="fault-desc">Inverter compressor clicks every 3m, no refrigeration</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80" alt="Kevin Chang" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Kevin Chang</p>
+                      <span class="tech-meta">94% Match • 2.5 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5021', 'Kevin Chang', 'Sharp Mega Freezer Inverter', 'Kepong, KL', 'PTC Start Relay & Run Capacitor', 'Van Stocked (Ready)', '94%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5021" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5021" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 12. ORD-5020 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">12</td>
+                <td class="order-id">#ORD-5020</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Bistro Le Paris</span>
+                    <span class="client-loc">KL Central, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Miele Commercial Diamond Dishwasher</span>
+                    <span class="fault-desc">F70 Float Switch trip, commercial kitchen line halted</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80" alt="Daniel O'Connor" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Daniel O'Connor</p>
+                      <span class="tech-meta">95% Match • 1.9 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5020', 'Daniel O\'Connor', 'Miele Commercial Dishwasher', 'KL Central, KL', 'Commercial Wash Pump Seal & Float', 'Van Stocked (Ready)', '95%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5020" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5020" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 13. ORD-5019 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">13</td>
+                <td class="order-id">#ORD-5019</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Kelly Teo</span>
+                    <span class="client-loc">Sri Petaling, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Samsung EcoBubble 9kg Washer</span>
+                    <span class="fault-desc">Door latch solenoid jammed, laundry trapped inside</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=300&q=80" alt="Nurul Huda" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Nurul Huda</p>
+                      <span class="tech-meta">98% Match • 1.5 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5019', 'Nurul Huda', 'Samsung EcoBubble 9kg Washer', 'Sri Petaling, KL', 'Thermal Door Lock Solenoid', 'Van Stocked (Ready)', '98%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5019" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5019" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 14. ORD-5018 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">14</td>
+                <td class="order-id">#ORD-5018</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Alvin Raj</span>
+                    <span class="client-loc">Bukit Jalil, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Panasonic 3-Burner Induction Cooktop</span>
+                    <span class="fault-desc">Left zone shows H error code, won't energize coil</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag hub-stock">Hub Pickup</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=300&q=80" alt="Chloe Lim" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Chloe Lim</p>
+                      <span class="tech-meta">93% Match • 4.2 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5018', 'Chloe Lim', 'Panasonic Induction Cooktop', 'Bukit Jalil, KL', 'Dual IGBT Power Module', 'Hub Stocked (Pick up req)', '93%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5018" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5018" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 15. ORD-5017 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">15</td>
+                <td class="order-id">#ORD-5017</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Siti Aisyah</span>
+                    <span class="client-loc">Ampang, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Beko Dual Inverter Frost-Free</span>
+                    <span class="fault-desc">Evaporator DC fan motor buzzing loudly, ice rub</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1543965170-4c01a586684e?auto=format&fit=crop&w=300&q=80" alt="Satou Kenji" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Satou Kenji</p>
+                      <span class="tech-meta">91% Match • 5.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5017', 'Satou Kenji', 'Beko Dual Inverter Frost-Free', 'Ampang, KL', 'Brushless DC Evaporator Fan', 'Van Stocked (Ready)', '91%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5017" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5017" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 16. ORD-5016 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">16</td>
+                <td class="order-id">#ORD-5016</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Dennis Yap</span>
+                    <span class="client-loc">Sunway, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Carrier Commercial Packaged AC</span>
+                    <span class="fault-desc">Heavy contactor chatter, compressor won't pull in</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80" alt="Marcus Vance" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Marcus Vance</p>
+                      <span class="tech-meta">97% Match • 2.2 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill completed">Completed</span></td>
+                <td>
+                  <button class="btn-outline" onclick="alert('Order #ORD-5016 completed. Invoice #INV-8819 ready.')">View Invoice</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5016" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5016" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 17. ORD-5015 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">17</td>
+                <td class="order-id">#ORD-5015</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Zaharul Anuar</span>
+                    <span class="client-loc">Klang, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Whirlpool 6th Sense Front-Loader</span>
+                    <span class="fault-desc">Shock absorber fluid leak, banging against outer tub</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80" alt="Brandon Teoh" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Brandon Teoh</p>
+                      <span class="tech-meta">95% Match • 2.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5015', 'Brandon Teoh', 'Whirlpool Front-Loader', 'Klang, Selangor', 'Hydraulic Damper Strut Pair', 'Van Stocked (Ready)', '95%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5015" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5015" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 18. ORD-5014 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">18</td>
+                <td class="order-id">#ORD-5014</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Elaine Ng</span>
+                    <span class="client-loc">Kota Damansara, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Teka Built-in Pyrolytic Oven</span>
+                    <span class="fault-desc">Upper broil heating element burnt through, tripping MCB</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill high">High</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80" alt="Raymond Wong" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Raymond Wong</p>
+                      <span class="tech-meta">93% Match • 3.6 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5014', 'Raymond Wong', 'Teka Built-in Oven', 'Kota Damansara, Selangor', 'Top Broil Dual Element 2400W', 'Van Stocked (Ready)', '93%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5014" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5014" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 19. ORD-5013 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">19</td>
+                <td class="order-id">#ORD-5013</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Kenneth Foong</span>
+                    <span class="client-loc">Mont Kiara, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">LG InstaView Door-in-Door Fridge</span>
+                    <span class="fault-desc">Linear compressor error code 22, temperature 16°C</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag hub-stock">Hub Pickup</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80" alt="Siti Nurhaliza" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Siti Nurhaliza</p>
+                      <span class="tech-meta">99% Match • 3.8 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Pending Dispatch</span></td>
+                <td>
+                  <button class="btn-dispatch" onclick="openDispatchModal('ORD-5013', 'Siti Nurhaliza', 'LG InstaView Refrigerator', 'Mont Kiara, KL', 'Inverter Linear Compressor FLA075LAMA', 'Hub Stocked (Requires Van Load)', '99%')">Smart Dispatch</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5013" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5013" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 20. ORD-5012 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">20</td>
+                <td class="order-id">#ORD-5012</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Norazlan bin Yusof</span>
+                    <span class="client-loc">Wangsa Maju, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Daikin Multi-Split VRV Aircon</span>
+                    <span class="fault-desc">Condensate drain pipe clogged, water dripping on sofa</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill normal">Normal</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80" alt="Hafizuddin Bakar" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Hafizuddin Bakar</p>
+                      <span class="tech-meta">94% Match • 4.4 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill completed">Completed</span></td>
+                <td>
+                  <button class="btn-outline" onclick="alert('Order #ORD-5012 completed. Invoice #INV-8815 archived.')">View Invoice</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5012" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5012" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 21. ORD-5011 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">21</td>
+                <td class="order-id">#ORD-5011</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Cindy Law</span>
+                    <span class="client-loc">Setapak, KL</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Bosch Serie 8 Heat Pump Dryer</span>
+                    <span class="fault-desc">Lint condenser filter clogged, cycle taking 4 hours</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill low">Low</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1501196354995-cbb51c65aaea?auto=format&fit=crop&w=300&q=80" alt="Steven Nair" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Steven Nair</p>
+                      <span class="tech-meta">90% Match • 1.9 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill completed">Completed</span></td>
+                <td>
+                  <button class="btn-outline" onclick="alert('Order #ORD-5011 completed. Invoice #INV-8814 archived.')">View Invoice</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5011" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5011" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- 22. ORD-5010 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">22</td>
+                <td class="order-id">#ORD-5010</td>
+                <td>
+                  <div class="client-cell">
+                    <span class="client-name">Pakcik Hassan</span>
+                    <span class="client-loc">Rawang, Selangor</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fault-cell">
+                    <span class="appliance-tag">Rinnai Built-in Gas Hob</span>
+                    <span class="fault-desc">Flame failure thermocouple valve loose, gas odor</span>
+                  </div>
+                </td>
+                <td><span class="priority-pill critical">🚨 Critical</span></td>
+                <td><span class="truck-stock-tag in-stock">Van Stocked</span></td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=300&q=80" alt="Zulqarnain Ismail" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Zulqarnain Ismail</p>
+                      <span class="tech-meta">99% Match • 2.5 km</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <button class="btn-track" onclick="openDispatchModal('ORD-5010', 'Zulqarnain Ismail', 'Rinnai Built-in Gas Hob', 'Rawang, Selangor', 'Thermocouple & Safety Solenoid', 'Van Stocked (Ready)', '99%')">Live Track</button>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="#ORD-5010" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="#ORD-5010" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Dispatch Sidebar -->
+      <div class="app-right">
+        <button class="close-right">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+
+        <div class="order-sidebar-title">
+          <h2>AI Match Recommendations</h2>
+          <span class="ai-badge">Auto-Solver Active</span>
+        </div>
+
+        <div class="ai-insight-box">
+          <div class="ai-insight-header">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            <span>Skill Match Optimization</span>
+          </div>
+          <p>No skill mismatch recorded today. Route grouping saved an estimated <strong>24.8 km</strong> of driving and <strong>5.6 kg CO₂</strong> emissions across Klang Valley.</p>
+        </div>
+
+        <div class="app-right-content">
+          <div class="app-right-section">
+            <div class="app-right-section-header">
+              <h2>Standby Field Technicians</h2>
+            </div>
+
+            <div class="tech-roster-item">
+              <div class="roster-avatar">SK</div>
+              <div class="roster-info">
+                <h4>Satou Kenji</h4>
+                <p>HVAC • Refrigeration • Inverters</p>
+                <span class="avail-badge free">Free • ETA 10m</span>
+              </div>
+            </div>
+
+            <div class="tech-roster-item">
+              <div class="roster-avatar">ET</div>
+              <div class="roster-info">
+                <h4>Elena Tan</h4>
+                <p>PCB Micro-Soldering • Washing Machines</p>
+                <span class="avail-badge free">Free • On Standby</span>
+              </div>
+            </div>
+
+            <div class="tech-roster-item">
+              <div class="roster-avatar">SN</div>
+              <div class="roster-info">
+                <h4>Siti Nurhaliza</h4>
+                <p>Refrigeration Lead • Compressors</p>
+                <span class="avail-badge free">Free • ETA 12m</span>
+              </div>
+            </div>
+
+            <div class="tech-roster-item">
+              <div class="roster-avatar">ZI</div>
+              <div class="roster-info">
+                <h4>Zulqarnain Ismail</h4>
+                <p>Gas Hobs • Flame Safety Valves</p>
+                <span class="avail-badge free">Free • En Route</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Advanced Smart Dispatch Confirmation Modal -->
+    <div class="dispatch-modal-overlay" id="dispatchModal">
+      <div class="dispatch-modal">
+        <div class="modal-header">
+          <h3>Confirm Smart Dispatch & Telemetry</h3>
+          <button class="modal-close" onclick="closeDispatchModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <p class="modal-order-tag" id="modalOrderId" style="margin: 0;">#ORD-5031</p>
+            <span class="ai-match-score" id="modalMatchScore">98% Match</span>
+          </div>
+
+          <div class="modal-grid">
+            <div>
+              <span class="modal-label">Appliance</span>
+              <p class="modal-val" id="modalAppliance">Samsung Inverter Frost-Free</p>
+            </div>
+            <div>
+              <span class="modal-label">Destination</span>
+              <p class="modal-val" id="modalDest">Mont Kiara, KL</p>
+            </div>
+          </div>
+
+          <!-- Truck Spare Parts Status Indicator -->
+          <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 10px; margin-top: 12px;">
+            <span class="modal-label" style="display: flex; justify-content: space-between; align-items: center;">
+              <span>Required Spare Part</span>
+              <span class="truck-stock-tag in-stock" id="modalPartStock">Van Stocked (Ready)</span>
+            </span>
+            <p class="modal-val" id="modalRequiredPart" style="color: #2ed573 !important; font-weight: 600; margin-top: 4px;">Evaporator Fan Motor & Sensor</p>
+          </div>
+
+          <div class="modal-tech-selection">
+            <span class="modal-label">Recommended Technician</span>
+            <div class="matched-box">
+              <span class="matched-avatar" id="modalAvatarInitials" style="overflow: hidden; padding: 0;">
+                <img src="https://images.unsplash.com/photo-1543965170-4c01a586684e?auto=format&fit=crop&w=300&q=80" alt="Satou Kenji" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+              </span>
+              <div>
+                <strong id="modalTech">Satou Kenji</strong>
+                <p>Skill Compatibility: 98% (Zero mismatch risk • GPS synced)</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- One-Click WhatsApp / SMS Customer Alert -->
+          <div style="margin-top: 14px; text-align: center;">
+            <button type="button" class="btn-whatsapp-ping" style="width: 100%;" onclick="sendCustomerWhatsAppAlert()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              Ping Customer ETA Link via WhatsApp
+            </button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-cancel" onclick="closeDispatchModal()">Cancel</button>
+          <button class="btn-dispatch" onclick="confirmDispatch()">Confirm & Transmit Route</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./smart-orders.js"></script>
+  </body>
+</html>

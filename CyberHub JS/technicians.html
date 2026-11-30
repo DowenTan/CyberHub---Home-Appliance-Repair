@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>CyberHub Admin - Technician Fleet Management</title>
+    <link rel="stylesheet" href="https://public.codepenassets.com/css/normalize-5.0.0.min.css">
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./components.css">
+    <link rel="stylesheet" href="./technicians.css">
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- Left Sidebar Navigation -->
+      <div class="app-left">
+        <button class="close-menu">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="app-logo">
+          <!-- CyberHub Shield / Bolt Icon -->
+          <img src="./image/MainLogo.png" height="56px" alt="CyberHub Logo">
+        </div>
+        <ul class="nav-list">
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="index.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-columns"><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/></svg>
+              Command Center
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="smart-orders.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-tool"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              Smart Orders
+            </a>
+          </li>
+          <li class="nav-list-item active">
+            <a class="nav-list-link" href="technicians.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-users"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Technicians
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="ai-diagnostics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-cpu"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+              AI Diagnostics
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="service-analytics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-pie-chart"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+              Service Analytics
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="price-settings.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Price Settings
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Main Content Area -->
+      <div class="app-main">
+        <div class="main-header-line">
+          <h1>Technician Fleet Management</h1>
+          <div class="order-controls">
+            <input type="text" id="techSearch" placeholder="Search Technician, Skill, or ID...">
+            <div class="action-buttons">
+              <button class="open-right-area">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-activity"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Metrics Quick Bar -->
+        <div class="chart-row three">
+          <div class="chart-container-wrapper">
+            <div class="chart-container tech-metric-card">
+              <div class="chart-info-wrapper">
+                <h2>Total Fleet</h2>
+                <span>107</span>
+              </div>
+              <div class="tech-metric-icon" style="color: #3498db; background: rgba(52, 152, 219, 0.15);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="chart-container-wrapper">
+            <div class="chart-container tech-metric-card">
+              <div class="chart-info-wrapper">
+                <h2>Available Now</h2>
+                <span>57</span>
+              </div>
+              <div class="tech-metric-icon" style="color: #2ed573; background: rgba(46, 213, 115, 0.15);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="chart-container-wrapper">
+            <div class="chart-container tech-metric-card">
+              <div class="chart-info-wrapper">
+                <h2>Average Rating</h2>
+                <span>4.8 <small>/5</small></span>
+              </div>
+              <div class="tech-metric-icon" style="color: #ffa502; background: rgba(255, 165, 2, 0.15);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="orders-filter-bar" style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px;">
+          <div class="filter-tab active" data-filter="all">All Technicians (107)</div>
+          <div class="filter-tab" data-main-cat="major">White Goods</div>
+          <div class="filter-tab" data-filter="refrigeration">Refrigeration & Freezers</div>
+          <div class="filter-tab" data-filter="laundry">Laundry & Washers</div>
+          <div class="filter-tab" data-filter="hvac">HVAC & Cooling</div>
+          <div class="filter-tab" data-filter="cooking">Cooking & Ovens</div>
+          <div class="filter-tab" data-filter="dishwashers">Dishwashers & Hoods</div>
+          <div class="filter-tab" data-main-cat="small">Small Appliances</div>
+          <div class="filter-tab" data-main-cat="electronics">Consumer Electronics</div>
+          <div class="filter-tab" data-filter="pcb">PCB & Micro-Soldering</div>
+          <div class="filter-tab" data-filter="commercial">Commercial Systems</div>
+        </div>
+
+        <!-- Technicians Table -->
+        <div class="orders-table-wrapper">
+          <table class="orders-table" id="techTable">
+            <thead>
+              <tr class="ch-table-category-row">
+                <th class="ch-index-th" style="width: 44px; min-width: 44px; text-align: center; color: #ff7300; font-weight: 700;">#</th>
+                <th class="ch-tech-id-th" style="width: 90px; min-width: 90px; color: #ff7300; font-weight: 700;">Tech ID</th>
+                <th>Technician</th>
+                <th>Phone Number</th>
+                <th>Primary Specialty</th>
+                <th>Primary Certifications</th>
+                <th>Status</th>
+                <th>Customer Rating</th>
+                <th>1st-Fix Rate</th>
+                <th class="ch-action-th" style="text-align: center; width: 80px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- Tech 1 -->
+              <tr onclick="loadTechProfile('Satou Kenji')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">1</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1543965170-4c01a586684e?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Satou Kenji</p>
+                      <span class="tech-meta">ID: TCH-001 • Master Tech</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">HVAC</span>
+                    <span class="cert-tag">Smart Inverters</span>
+                    <span class="cert-tag">Refrigeration</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">98%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Satou Kenji" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Satou Kenji" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 2 -->
+              <tr onclick="loadTechProfile('Elena Tan')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">2</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Elena Tan</p>
+                      <span class="tech-meta">ID: TCH-042 • Electronics Spec.</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">PCB Micro-Soldering</span>
+                    <span class="cert-tag">Washing Machines</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">94%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Elena Tan" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Elena Tan" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 3 -->
+              <tr onclick="loadTechProfile('Ahmad Razak')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">3</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Ahmad Razak</p>
+                      <span class="tech-meta">ID: TCH-015 • Senior Tech</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">White Goods</span>
+                    <span class="cert-tag">Electric Ovens</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★☆ <span>(4.7)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #ffa502;">89%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Ahmad Razak" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Ahmad Razak" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 4 -->
+              <tr onclick="loadTechProfile('Marcus Vance')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">4</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Marcus Vance</p>
+                      <span class="tech-meta">ID: TCH-008 • Senior HVAC</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Commercial HVAC</span>
+                    <span class="cert-tag">VRV / VRF</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">96%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Marcus Vance" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Marcus Vance" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 5 -->
+              <tr onclick="loadTechProfile('Chloe Lim')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">5</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Chloe Lim</p>
+                      <span class="tech-meta">ID: TCH-022 • Smart Appliances</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Induction Hobs</span>
+                    <span class="cert-tag">IoT Hubs</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">93%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Chloe Lim" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Chloe Lim" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 6 -->
+              <tr onclick="loadTechProfile('Siti Nurhaliza')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">6</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Siti Nurhaliza</p>
+                      <span class="tech-meta">ID: TCH-033 • Refrigeration Lead</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Refrigeration</span>
+                    <span class="cert-tag">Inverter Compressors</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(5.0)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">99%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Siti Nurhaliza" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Siti Nurhaliza" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 7 -->
+              <tr onclick="loadTechProfile('David Fernandez')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">7</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">David Fernandez</p>
+                      <span class="tech-meta">ID: TCH-051 • Mechanics Spec.</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Dishwasher Pumps</span>
+                    <span class="cert-tag">Hydraulic Valves</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★☆ <span>(4.7)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">91%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="David Fernandez" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="David Fernandez" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 8 -->
+              <tr onclick="loadTechProfile('Vikram Singh')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">8</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Vikram Singh</p>
+                      <span class="tech-meta">ID: TCH-064 • Senior Fleet Tech</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Industrial Washers</span>
+                    <span class="cert-tag">Inverter Drives</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">95%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Vikram Singh" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Vikram Singh" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 9 -->
+              <tr onclick="loadTechProfile('Kevin Chang')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">9</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Kevin Chang</p>
+                      <span class="tech-meta">ID: TCH-019 • Microwave Spec.</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Magnetron Diodes</span>
+                    <span class="cert-tag">Waveguides</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">94%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Kevin Chang" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Kevin Chang" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 10 -->
+              <tr onclick="loadTechProfile('Farah Diana')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">10</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Farah Diana</p>
+                      <span class="tech-meta">ID: TCH-028 • Smart IoT Fridge</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Smart Diagnostics</span>
+                    <span class="cert-tag">Defrost Sensors</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">97%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Farah Diana" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Farah Diana" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 11 -->
+              <tr onclick="loadTechProfile('Harish Kumar')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">11</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Harish Kumar</p>
+                      <span class="tech-meta">ID: TCH-047 • Ice Maker Spec.</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Cold Rooms</span>
+                    <span class="cert-tag">Water Valves</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★☆ <span>(4.7)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">92%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Harish Kumar" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Harish Kumar" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 12 -->
+              <tr onclick="loadTechProfile('Michelle Lee')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">12</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Michelle Lee</p>
+                      <span class="tech-meta">ID: TCH-038 • Heat Pump Dryers</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Heat Pumps</span>
+                    <span class="cert-tag">Drive Belts</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">96%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Michelle Lee" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Michelle Lee" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 13 -->
+              <tr onclick="loadTechProfile('Zulqarnain Ismail')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">13</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Zulqarnain Ismail</p>
+                      <span class="tech-meta">ID: TCH-012 • Gas Hob Master</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Gas Leak Safety</span>
+                    <span class="cert-tag">Flame Sensors</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(5.0)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">99%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Zulqarnain Ismail" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Zulqarnain Ismail" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 14 -->
+              <tr onclick="loadTechProfile('Brandon Teoh')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">14</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Brandon Teoh</p>
+                      <span class="tech-meta">ID: TCH-025 • Brazing Expert</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Oxygen Brazing</span>
+                    <span class="cert-tag">Compressors</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">95%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Brandon Teoh" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Brandon Teoh" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 15 -->
+              <tr onclick="loadTechProfile('Ananya Patel')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">15</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Ananya Patel</p>
+                      <span class="tech-meta">ID: TCH-055 • Firmware Diag.</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">EEPROM Flashing</span>
+                    <span class="cert-tag">Inverter Logic</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">97%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Ananya Patel" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Ananya Patel" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 16 -->
+              <tr onclick="loadTechProfile('Daniel O\'Connor')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">16</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Daniel O'Connor</p>
+                      <span class="tech-meta">ID: TCH-060 • Kitchen Exhaust</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Exhaust Motors</span>
+                    <span class="cert-tag">Steamers</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">93%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Daniel O'Connor" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Daniel O'Connor" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 17 -->
+              <tr onclick="loadTechProfile('Hafizuddin Bakar')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">17</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Hafizuddin Bakar</p>
+                      <span class="tech-meta">ID: TCH-018 • Multi-Split AC</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Multi-Split Piping</span>
+                    <span class="cert-tag">Drainage</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.9)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">96%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Hafizuddin Bakar" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Hafizuddin Bakar" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 18 -->
+              <tr onclick="loadTechProfile('Rachel Tan')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">18</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Rachel Tan</p>
+                      <span class="tech-meta">ID: TCH-031 • Tub Suspensions</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Shock Dampeners</span>
+                    <span class="cert-tag">DirectDrive</span>
+                  </div>
+                </td>
+                <td><span class="status-pill on-site">On Site</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(4.8)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">94%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Rachel Tan" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Rachel Tan" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 19 -->
+              <tr onclick="loadTechProfile('Raymond Wong')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">19</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Raymond Wong</p>
+                      <span class="tech-meta">ID: TCH-044 • Pyrolytic Ovens</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">High-Temp Seals</span>
+                    <span class="cert-tag">Blower Fans</span>
+                  </div>
+                </td>
+                <td><span class="status-pill dispatched">In Transit</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★☆ <span>(4.7)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">92%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Raymond Wong" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Raymond Wong" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 20 -->
+              <tr onclick="loadTechProfile('Nurul Huda')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">20</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Nurul Huda</p>
+                      <span class="tech-meta">ID: TCH-029 • Water Heaters</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">ELCB Safety</span>
+                    <span class="cert-tag">Flow Turbines</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★★ <span>(5.0)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #2ed573;">98%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Nurul Huda" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Nurul Huda" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+
+              <!-- Tech 21 -->
+              <tr onclick="loadTechProfile('Steven Nair')">
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">21</td>
+                <td>
+                  <div class="tech-cell">
+                    <img src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80" alt="Tech" class="tech-avatar-img">
+                    <div>
+                      <p class="tech-name">Steven Nair</p>
+                      <span class="tech-meta">ID: TCH-062 • Commercial Steamers</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cert-tags">
+                    <span class="cert-tag">Boiler Valves</span>
+                    <span class="cert-tag">Sanitizers</span>
+                  </div>
+                </td>
+                <td><span class="status-pill pending">Available</span></td>
+                <td>
+                  <div class="rating-stars">
+                    ★★★★☆ <span>(4.6)</span>
+                  </div>
+                </td>
+                <td><strong class="cost-badge" style="color: #ffa502;">91%</strong></td>
+                <td><button class="btn-outline">View Profile</button></td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="Steven Nair" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="Steven Nair" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Profile Sidebar -->
+      <div class="app-right" id="techProfilePanel">
+        <button class="close-right" onclick="closeTechProfile()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+
+        <div class="profile-box" style="margin-top: 20px;">
+          <div class="profile-photo-wrapper">
+            <img id="panelImg" src="https://images.unsplash.com/photo-1543965170-4c01a586684e?auto=format&fit=crop&w=300&q=80" alt="profile">
+          </div>
+          <p class="profile-text" id="panelName" style="font-size: 18px;">Satou Kenji</p>
+          <p class="profile-subtext" id="panelRole">Master Technician • TCH-001</p>
+          <span class="status-pill dispatched" style="margin-top: 10px;" id="panelStatus">In Transit - Job #5031</span>
+        </div>
+
+        <div class="app-right-content">
+          <div class="app-right-section">
+            <div class="app-right-section-header">
+              <h2>Verified Certifications</h2>
+            </div>
+            <div class="cert-tags" style="padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px;" id="panelCerts">
+              <span class="cert-tag">HVAC Level 3</span>
+              <span class="cert-tag">Smart Inverters</span>
+              <span class="cert-tag">Refrigeration & Coolant</span>
+            </div>
+          </div>
+
+          <div class="app-right-section">
+            <div class="app-right-section-header">
+              <h2>Performance Analytics</h2>
+            </div>
+            <div style="padding: 10px 16px;">
+              <div class="progress-bar-info" style="margin-top: 0;">
+                <span class="progress-type">First-Time Fix Rate</span>
+                <span class="progress-amount" id="panelFixRate">98%</span>
+              </div>
+              <div class="acquisitions-bar" style="margin-top: 6px; margin-bottom: 16px; background: rgba(255,255,255,0.05);">
+                <span class="bar-progress on-hold" style="width:98%; background-color: #2ed573;"></span>
+              </div>
+
+              <div class="progress-bar-info" style="margin-top: 0;">
+                <span class="progress-type">Customer Satisfaction</span>
+                <span class="progress-amount" id="panelRating">4.9 / 5.0</span>
+              </div>
+              <div class="acquisitions-bar" style="margin-top: 6px; margin-bottom: 16px; background: rgba(255,255,255,0.05);">
+                <span class="bar-progress" style="width:95%; background-color: #ffa502;"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Truck Spare Parts Inventory Section -->
+          <div class="app-right-section">
+            <div class="app-right-section-header">
+              <h2>Truck Spare Parts Stock</h2>
+              <span class="truck-stock-tag in-stock" id="panelVanStockStatus">Van Stocked</span>
+            </div>
+            <div style="padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px;" id="panelVanItems">
+              <span class="van-part-chip"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2ed573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> R410A Freon (4kg)</span>
+              <span class="van-part-chip"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2ed573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Universal Inverter Board</span>
+              <span class="van-part-chip"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2ed573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> DC Fan Motor</span>
+            </div>
+          </div>
+
+          <div class="app-right-section">
+            <div class="app-right-section-header">
+              <h2>Google Maps Live Tracking</h2>
+              <span class="live-radar-badge" style="font-size:10px; padding: 2px 8px;">
+                <span class="radar-ping"></span> Live GPS
+              </span>
+            </div>
+            <div style="padding: 12px 16px;">
+              <div class="tech-map-live-container">
+                <iframe id="techMapFrame" src="https://maps.google.com/maps?q=Mont+Kiara,+Kuala+Lumpur,+Malaysia&t=&z=14&ie=UTF8&iwloc=&output=embed" loading="lazy" title="Technician Live Tracking"></iframe>
+              </div>
+              <div class="tech-live-telemetry">
+                <div class="telemetry-item">
+                  <span>Current Area</span>
+                  <strong id="techLiveArea">Mont Kiara, KL</strong>
+                </div>
+                <div class="telemetry-item">
+                  <span>ETA</span>
+                  <strong id="techLiveEta" style="color:#2ed573;">12 mins</strong>
+                </div>
+                <div class="telemetry-item">
+                  <span>Speed</span>
+                  <strong id="techLiveSpeed">42 km/h</strong>
+                </div>
+              </div>
+              <button class="btn-dispatch" style="width: 100%; margin-top: 12px; padding: 10px;" onclick="contactTechAlert()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                Contact Technician
+              </button>
+            </div>
+          </div>
+
+          <!-- Verified Customer Feedback / Comment Section (Bottommost of techProfilePanel) -->
+          <div class="app-right-section" id="panelCustomerCommentSection" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px; margin-bottom: 24px;">
+            <div class="app-right-section-header" style="display: flex; justify-content: space-between; align-items: center; padding: 0 16px;">
+              <h2>Verified Customer Review</h2>
+              <span style="color: #f1c40f; font-size: 12px; font-weight: 700;" id="panelCommentStars">★★★★★ 5.0</span>
+            </div>
+            <div style="padding: 12px 14px; background: rgba(5, 19, 64, 0.45); border-radius: 8px; border-left: 3px solid #ff7300; margin: 10px 16px 0 16px;">
+              <p id="panelCustomerComment" style="font-size: 12px; font-style: italic; color: #e2e8f0; line-height: 1.5; margin: 0 0 8px 0;">
+                "Satou was prompt, professional, and diagnosed our inverter compressor error code within 20 minutes. Air conditioning blows ice cold!"
+              </p>
+              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #9ca3af;">
+                <span id="panelCommentAuthor" style="color: #ff7300; font-weight: 600;">— Dato' Michelle Tan (Bangsar)</span>
+                <span style="color: #2ed573; font-weight: 600;">✓ Verified Repair</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./technicians.js"></script>
+  </body>
+</html>

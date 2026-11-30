@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>CyberHub Admin - Price Settings</title>
+    <link rel="stylesheet" href="https://public.codepenassets.com/css/normalize-5.0.0.min.css">
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./components.css">
+    <link rel="stylesheet" href="./price-settings.css">
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- Left Sidebar Navigation -->
+      <div class="app-left">
+        <button class="close-menu">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="app-logo">
+          <!-- CyberHub Shield / Bolt Icon -->
+          <img src="./image/MainLogo.png" height="56px" alt="CyberHub Logo">
+        </div>
+        <ul class="nav-list">
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="index.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-columns"><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/></svg>
+              Command Center
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="smart-orders.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-tool"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              Smart Orders
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="technicians.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-users"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Technicians
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="ai-diagnostics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-cpu"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+              AI Diagnostics
+            </a>
+          </li>
+          <li class="nav-list-item">
+            <a class="nav-list-link" href="service-analytics.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-pie-chart"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+              Service Analytics
+            </a>
+          </li>
+          <li class="nav-list-item active">
+            <a class="nav-list-link" href="price-settings.html">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Price Settings
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Main Content Area -->
+      <div class="app-main">
+        <div class="main-header-line">
+          <h1>Price Settings & Catalog</h1>
+          <div class="order-controls">
+            <button class="btn-dispatch" onclick="saveGlobalPrices()">Save All Changes</button>
+            <div class="action-buttons">
+              <button class="open-right-area">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-activity"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Rates Grid -->
+        <div class="settings-grid">
+          <!-- Card 1: Diagnostic Fee -->
+          <div class="setting-card">
+            <div class="setting-card-header">
+              <h3>Base Diagnostic Fee</h3>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--app-logo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+            </div>
+            <p class="setting-desc">Standard flat fee charged for technician arrival and preliminary fault checking.</p>
+            <div class="input-group">
+              <span class="input-prefix">RM</span>
+              <input type="number" value="50.00" step="1.00" class="price-input">
+            </div>
+          </div>
+
+          <!-- Card 2: Standard Labor -->
+          <div class="setting-card">
+            <div class="setting-card-header">
+              <h3>Standard Labor Rate</h3>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--app-logo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </div>
+            <p class="setting-desc">Base hourly rate for standard repairs (Mon - Fri, 9 AM to 6 PM).</p>
+            <div class="input-group">
+              <span class="input-prefix">RM</span>
+              <input type="number" value="65.00" step="1.00" class="price-input">
+              <span class="input-suffix">/ hr</span>
+            </div>
+          </div>
+
+          <!-- Card 3: After Hours Multiplier -->
+          <div class="setting-card">
+            <div class="setting-card-header">
+              <h3>Emergency Multiplier</h3>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--app-logo)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <p class="setting-desc">Multiplier applied to labor costs for weekends, holidays, or after-hours.</p>
+            <div class="input-group">
+              <span class="input-prefix">x</span>
+              <input type="number" value="1.5" step="0.1" class="price-input">
+            </div>
+          </div>
+        </div>
+
+        <!-- CyberHub Standard Appliance Category & Subcategory Filter System -->
+        <div class="ch-category-filter-system">
+          <!-- Primary Level: 3 Main Categories + All -->
+          <div class="orders-filter-bar main-category-bar">
+            <div class="filter-tab active" data-main-cat="all">⚡ All Categories</div>
+            <div class="filter-tab" data-main-cat="major">1. Major Appliances (White Goods)</div>
+            <div class="filter-tab" data-main-cat="small">2. Small Appliances (Countertop & Portable)</div>
+            <div class="filter-tab" data-main-cat="electronics">3. Consumer Electronics (Brown Goods)</div>
+          </div>
+
+          <!-- Secondary Level: Subcategories & Tags -->
+          <div class="sub-category-bar">
+            <span class="sub-category-label">Subcategories:</span>
+            <button type="button" class="tag-chip active" data-sub-cat="all">All Subcategories</button>
+            <button type="button" class="tag-chip" data-sub-cat="refrigeration" data-parent-cat="major">Refrigeration & Freezing</button>
+            <button type="button" class="tag-chip" data-sub-cat="laundry" data-parent-cat="major">Laundry Equipment</button>
+            <button type="button" class="tag-chip" data-sub-cat="cooking" data-parent-cat="major">Cooking Equipment</button>
+            <button type="button" class="tag-chip" data-sub-cat="dishwashers" data-parent-cat="major">Dishwashers & Ventilation</button>
+            <button type="button" class="tag-chip" data-sub-cat="hvac" data-parent-cat="major">Heating and Cooling</button>
+            <button type="button" class="tag-chip" data-sub-cat="food-prep" data-parent-cat="small">Kitchen & Food Prep</button>
+            <button type="button" class="tag-chip" data-sub-cat="climate-aids" data-parent-cat="small">Fans & Climate Aids</button>
+            <button type="button" class="tag-chip" data-sub-cat="cleaning" data-parent-cat="small">Garment Care & Cleaning</button>
+            <button type="button" class="tag-chip" data-sub-cat="televisions" data-parent-cat="electronics">Televisions</button>
+            <button type="button" class="tag-chip" data-sub-cat="audio" data-parent-cat="electronics">Home Theater & Audio</button>
+          </div>
+        </div>
+
+
+
+        <!-- Parts Catalog Table -->
+        <div class="orders-table-wrapper">
+          <table class="orders-table" id="partsTable">
+            <thead>
+              <tr class="ch-table-category-row">
+                <th class="ch-index-th" style="width: 44px; min-width: 44px; text-align: center; color: #ff7300; font-weight: 700;">#</th>
+                <th>SKU</th>
+                <th>Part Description</th>
+                <th>Category</th>
+                <th>Supplier Cost (RM)</th>
+                <th>Markup (%)</th>
+                <th>Final Price (RM)</th>
+                <th>Status</th>
+                <th class="ch-action-th" style="text-align: center; width: 80px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- PRT-001 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">1</td>
+                <td class="order-id">PRT-001</td>
+                <td><span class="appliance-tag">R410A Refrigerant Gas (1kg Cylinder)</span></td>
+                <td><span class="cert-tag">HVAC</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="35.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="40" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">49.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-001" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-001" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-014 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">2</td>
+                <td class="order-id">PRT-014</td>
+                <td><span class="appliance-tag">Inverter Compressor Driver PCB Board</span></td>
+                <td><span class="cert-tag">Electronics & PCBs</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="145.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="45" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">210.25</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-014" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-014" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-045 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">3</td>
+                <td class="order-id">PRT-045</td>
+                <td><span class="appliance-tag">LG DirectDrive Universal Drain Pump OEM</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="65.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="45" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">94.25</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-045" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-045" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-078 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">4</td>
+                <td class="order-id">PRT-078</td>
+                <td><span class="appliance-tag">Dual Evaporator DC Brushless Fan Motor</span></td>
+                <td><span class="cert-tag">Refrigerators</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="85.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="50" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">127.50</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-078" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-078" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-092 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">5</td>
+                <td class="order-id">PRT-092</td>
+                <td><span class="appliance-tag">Panasonic AC Precision Ambient Thermistor</span></td>
+                <td><span class="cert-tag">HVAC</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="18.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="100" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">36.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-092" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-092" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-115 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">6</td>
+                <td class="order-id">PRT-115</td>
+                <td><span class="appliance-tag">Bosch Series 6 Aquastop Inlet Valve & Gasket</span></td>
+                <td><span class="cert-tag">Kitchen & Dishwashers</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="95.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="40" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">133.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-115" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-115" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-138 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">7</td>
+                <td class="order-id">PRT-138</td>
+                <td><span class="appliance-tag">Heavy-Duty Hydraulic Tub Damper Strut (Pair)</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="55.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="45" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">79.75</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-138" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-138" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-162 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">8</td>
+                <td class="order-id">PRT-162</td>
+                <td><span class="appliance-tag">Defrost Sheath Heating Element 240V 250W</span></td>
+                <td><span class="cert-tag">Refrigerators</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="48.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="50" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">72.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-162" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-162" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-189 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">9</td>
+                <td class="order-id">PRT-189</td>
+                <td><span class="appliance-tag">Daikin 2.0HP R32 4-Way Reversing Valve</span></td>
+                <td><span class="cert-tag">HVAC</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="120.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="35" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">162.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-189" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-189" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-204 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">10</td>
+                <td class="order-id">PRT-204</td>
+                <td><span class="appliance-tag">Samsung EcoBubble Door Lock Solenoid Switch</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="42.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="60" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">67.20</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-204" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-204" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-228 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">11</td>
+                <td class="order-id">PRT-228</td>
+                <td><span class="appliance-tag">Commercial Ice Maker Water Solenoid & Float</span></td>
+                <td><span class="cert-tag">Refrigerators</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="78.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="45" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">113.10</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-228" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-228" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-252 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">12</td>
+                <td class="order-id">PRT-252</td>
+                <td><span class="appliance-tag">Microwave High-Voltage Magnetron 2M214</span></td>
+                <td><span class="cert-tag">Kitchen Appliances</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="110.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="40" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">154.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-252" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-252" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-276 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">13</td>
+                <td class="order-id">PRT-276</td>
+                <td><span class="appliance-tag">Poly-V Drum Drive Belt 1975H7 Ribbed</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="28.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="75" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">49.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-276" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-276" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-301 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">14</td>
+                <td class="order-id">PRT-301</td>
+                <td><span class="appliance-tag">Dual IGBT High-Power Induction Inverter Module</span></td>
+                <td><span class="cert-tag">Electronics & PCBs</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="135.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="50" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">202.50</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-301" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-301" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-325 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">15</td>
+                <td class="order-id">PRT-325</td>
+                <td><span class="appliance-tag">R32 Low-GWP Eco Refrigerant Gas (3kg)</span></td>
+                <td><span class="cert-tag">HVAC</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="85.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="40" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">119.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-325" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-325" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-348 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">16</td>
+                <td class="order-id">PRT-348</td>
+                <td><span class="appliance-tag">Miele Commercial Wash Pump Ceramic Seal Kit</span></td>
+                <td><span class="cert-tag">Kitchen & Dishwashers</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="88.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="45" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">127.60</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-348" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-348" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-372 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">17</td>
+                <td class="order-id">PRT-372</td>
+                <td><span class="appliance-tag">Bi-Metal Defrost Thermostat & Thermal Cutoff</span></td>
+                <td><span class="cert-tag">Refrigerators</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="22.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="90" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">41.80</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-372" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-372" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-395 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">18</td>
+                <td class="order-id">PRT-395</td>
+                <td><span class="appliance-tag">Teka Built-in Oven Broil Heating Element 2400W</span></td>
+                <td><span class="cert-tag">Kitchen Appliances</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="115.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="40" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">161.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-395" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-395" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-418 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">19</td>
+                <td class="order-id">PRT-418</td>
+                <td><span class="appliance-tag">Rinnai Gas Hob Safety Thermocouple & Igniter</span></td>
+                <td><span class="cert-tag">Kitchen Appliances</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="38.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="65" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">62.70</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-418" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-418" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-440 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">20</td>
+                <td class="order-id">PRT-440</td>
+                <td><span class="appliance-tag">Universal Top-Load Pulsator Spline Core Ring</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="32.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="80" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">57.60</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-440" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-440" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-465 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">21</td>
+                <td class="order-id">PRT-465</td>
+                <td><span class="appliance-tag">Hitachi Inverter Linear Compressor PTC Relay</span></td>
+                <td><span class="cert-tag">Refrigerators</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="52.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="55" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">80.60</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-465" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-465" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+              <!-- PRT-490 -->
+              <tr>
+                <td class="ch-index-td" style="text-align: center; color: #ff7300; font-weight: 700; font-family: monospace;">22</td>
+                <td class="order-id">PRT-490</td>
+                <td><span class="appliance-tag">Universal Heat Pump Dryer NTC Sensor Probe</span></td>
+                <td><span class="cert-tag">Washing Machines</span></td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="25.00" class="tbl-input cost-input" step="1.00">
+                  </div>
+                </td>
+                <td>
+                  <div class="table-input-group">
+                    <input type="number" value="80" class="tbl-input markup-input" step="5">
+                  </div>
+                </td>
+                <td><strong class="cost-badge final-price">45.00</strong></td>
+                <td>
+                  <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </td>
+              
+                <td class="ch-action-td">
+                  <div class="table-action-btns">
+                    <button type="button" class="btn-action-edit" data-edit-id="PRT-490" title="Edit Record">✏️</button>
+                    <button type="button" class="btn-action-delete" data-delete-id="PRT-490" title="Delete Record">🗑️</button>
+                  </div>
+                </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Analytics/Log Sidebar -->
+      <div class="app-right">
+        <button class="close-right">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-x"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+
+        <div class="order-sidebar-title">
+          <h2>Pricing Intelligence</h2>
+          <span class="ai-badge">AI Active</span>
+        </div>
+
+        <div class="app-right-content">
+          <div class="ai-insight-box">
+            <div class="ai-insight-header">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 6l-9.5 9.5-5-5L1 18"/><polyline points="16 6 23 6 23 13"/></svg>
+              <span>Dynamic Surge Suggestion</span>
+            </div>
+            <p>High demand detected in <strong>Klang Valley</strong> due to heatwave. AI suggests a temporary <strong>1.2x surge</strong> on HVAC diagnostic fees to balance technician load.</p>
+            <button class="btn-outline" style="width: 100%; margin-top: 10px; padding: 6px;">Apply 1.2x Surge</button>
+          </div>
+
+          <div class="app-right-section" style="margin-top: 24px;">
+            <div class="app-right-section-header">
+              <h2>Recent Price Audits</h2>
+            </div>
+            
+            <div class="activity-line">
+              <span class="activity-icon applicant">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </span>
+              <div class="activity-text-wrapper">
+                <p class="activity-text"><strong>Tan Li Jun</strong> updated markup for PRT-045 to 45%</p>
+                <span style="font-size: 10px; color: var(--secondary-color);">Today, 10:42 AM</span>
+              </div>
+            </div>
+
+            <div class="activity-line">
+              <span class="activity-icon draft">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </span>
+              <div class="activity-text-wrapper">
+                <p class="activity-text"><strong>System AI</strong> disabled emergency multiplier (weekend over)</p>
+                <span style="font-size: 10px; color: var(--secondary-color);">Yesterday, 12:01 AM</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="./price-settings.js"></script>
+  </body>
+</html>

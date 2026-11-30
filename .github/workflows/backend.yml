@@ -1,0 +1,64 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    name: Backend Test & Lint Suite
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: postgrespassword
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff pytest pytest-cov pydantic fastapi httpx cryptography pyjwt python-dotenv
+
+      - name: Setup Node.js (for migration safety check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Migration Safety Guardrail Check
+        run: node scripts/check-migrations-safety.mjs
+
+      - name: Ruff Linter
+        run: ruff check backend/
+
+      - name: Run Backend Pytest Suite with Coverage
+        env:
+          ENV: test
+          SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_SERVICE_ROLE_KEY: sb_secret_test_key_dummy_32_characters_long
+        run: |
+          python -m pytest backend/tests/test_auth_rbac.py backend/tests/test_rls_and_storage.py backend/tests/test_crypto_security.py backend/tests/test_hardening.py backend/tests/test_c2_endpoints.py -v --cov=backend/core --cov=backend/routers --cov-report=term-missing

@@ -1,0 +1,19 @@
+# Serial number regex patterns by appliance brand (B4)
+samsung:
+  pattern: "^[0-9A-Z]{15}$|^[0-9]{10}[A-Z]{1}$"
+  example: "0123456789A"
+lg:
+  pattern: "^[0-9]{3}[A-Z]{4}[0-9A-Z]{5,8}$"
+  example: "105KWAP01234"
+panasonic:
+  pattern: "^[A-Z0-9]{10,12}$"
+  example: "PANA12345678"
+toshiba:
+  pattern: "^[0-9]{2}[A-Z0-9]{8,10}$"
+  example: "24TOSH12345"
+electrolux:
+  pattern: "^[0-9]{8,9}$"
+  example: "914524102"
+sharp:
+  pattern: "^[A-Z0-9]{8,12}$"
+  example: "SHRP98765432"
