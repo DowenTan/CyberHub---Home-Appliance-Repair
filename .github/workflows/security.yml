@@ -62,7 +62,7 @@ jobs:
         run: npm audit --prefix client --audit-level=high --omit=dev || true
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.10"
 
