@@ -1,20 +1,23 @@
+import { useFormSave } from '../hooks/useFormSave.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
+import { useAuthStore } from '../store/useAuthStore.js';
 import SmartTable from '../components/SmartTable.jsx';
 import CategorySubcategoryFilter from '../components/CategorySubcategoryFilter.jsx';
 import CatalogueHealthAssistant from '../components/CatalogueHealthAssistant.jsx';
 import { apiFetch } from '../lib/api.js';
 import { DEFAULT_TAXONOMY, buildTaxonomy } from '../lib/categories.js';
+import { canEditPriceSettings } from '../lib/adminPermissions.js';
 
 const toPart = (p) => {
-  const cost = Number(p.cost ?? p.supplier_cost ?? 25.0);
-  const markup = Number(p.markup ?? p.markup_percentage ?? 40);
+  const cost = Number(p.cost ?? p.supplier_cost ?? 0);
+  const markup = Number(p.markup ?? p.markup_percentage ?? 0);
   const finalPrice = Number(p.finalPrice ?? p.final_price ?? (cost * (1 + markup / 100)));
   return {
     sku: p.sku,
-    time: (p.created_at || p.time || '').slice(0, 16).replace('T', ' ') || '2026-11-06 19:00',
+    time: (p.created_at || p.time || '').slice(0, 16).replace('T', ' '),
     name: p.name,
-    category: p.category || 'Heating and Cooling',
+    category: p.category || 'Uncategorized',
     cost,
     supplier_cost: cost,
     markup,
@@ -26,7 +29,27 @@ const toPart = (p) => {
   };
 };
 
+function PriceInput({ value, onSave, disabled = false, ...props }) {
+  const [draft, setDraft] = useState(null);
+  const { save, saving, saveError } = useFormSave();
+
+  async function commit() {
+    if (disabled || draft === null || draft === '') return;
+    if (Number(draft) === Number(value) || await save(() => onSave(Number(draft)))) setDraft(null);
+  }
+
+  return (
+    <>
+      <input {...props} value={draft ?? value ?? ''} disabled={disabled || saving} onChange={(event) => setDraft(event.target.value)} onBlur={commit} />
+      {saveError && <span role="alert">{saveError}</span>}
+    </>
+  );
+}
+
 const PriceSettings = () => {
+  const profile = useAuthStore((state) => state.profile);
+  const canEditPrices = !profile || canEditPriceSettings(profile);
+  const { save, saving, saveError, clearSaveError } = useFormSave();
   const {
     globalPricing,
     spareParts,
@@ -41,7 +64,7 @@ const PriceSettings = () => {
   const [group, setGroup] = useState('All');
   const [category, setCategory] = useState('All');
   const [taxonomy, setTaxonomy] = useState(DEFAULT_TAXONOMY);
-  const [live, setLive] = useState(false); // true once the FastAPI/Supabase backend answered
+  const [live, setLive] = useState(null); // true once the FastAPI/Supabase backend answered
   const [editingPart, setEditingPart] = useState(null);
   const [isAddingPart, setIsAddingPart] = useState(false);
   const [newPart, setNewPart] = useState({
@@ -55,9 +78,10 @@ const PriceSettings = () => {
   const [deletingPart, setDeletingPart] = useState(null);
   const [isHealthAssistantOpen, setIsHealthAssistantOpen] = useState(false);
 
-  // Load parts, categories and global rates from the backend; fall back to the local demo data if it is offline.
+  // Load parts, categories and global rates from the backend; keep confirmed data on refresh errors.
   useEffect(() => {
     let cancelled = false;
+    const previous = useDashboardStore.getState();
     Promise.all([
       apiFetch('/api/admin/pricing/parts'),
       apiFetch('/api/admin/pricing/categories'),
@@ -65,13 +89,13 @@ const PriceSettings = () => {
     ])
       .then(([parts, categories, g]) => {
         if (cancelled) return;
-        setSpareParts(parts.map(toPart));
+        if (previous.spareParts === useDashboardStore.getState().spareParts) setSpareParts(parts.map(toPart));
         setTaxonomy(buildTaxonomy(categories));
-        updateGlobalPricing({
+        if (previous.globalPricing === useDashboardStore.getState().globalPricing) useDashboardStore.setState({ globalPricing: {
           diagnosticFee: Number(g.diagnostic_fee),
           laborRate: Number(g.standard_labor_rate),
           emergencyMultiplier: Number(g.emergency_multiplier),
-        });
+        } });
         setLive(true);
       })
       .catch(() => {
@@ -80,7 +104,7 @@ const PriceSettings = () => {
     return () => {
       cancelled = true;
     };
-  }, [setSpareParts, updateGlobalPricing]);
+  }, [setSpareParts]);
 
   // groups -> categories, plus an "Other" bucket for any category that is not in the tree
   const tree = useMemo(() => {
@@ -113,34 +137,16 @@ const PriceSettings = () => {
     ? visibleParts.reduce((sum, p) => sum + Number(p.markup ?? p.markup_percentage ?? 0), 0) / visibleParts.length
     : 0;
 
-  const savePart = (part) => {
-    if (!live) return;
-    apiFetch(`/api/admin/pricing/parts/${encodeURIComponent(part.sku)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        sku: part.sku,
-        markup_percentage: Math.round(part.markup),
-        supplier_cost: part.cost,
-        is_active: part.active,
-      }),
-    }).catch(() => {});
-  };
-
-  const saveGlobal = () => {
-    if (!live) return;
-    apiFetch('/api/admin/pricing/global', {
-      method: 'POST',
-      body: JSON.stringify({
-        diagnostic_fee: globalPricing.diagnosticFee,
-        standard_labor_rate: globalPricing.laborRate,
-        emergency_multiplier: globalPricing.emergencyMultiplier,
-      }),
-    }).catch(() => {});
-  };
-
   const handleOpenAddModal = () => {
-    const nums = spareParts.map((p) => parseInt(String(p.sku).replace(/\D/g, ''), 10)).filter(Number.isFinite);
-    const sku = `PRT-${String(Math.max(0, ...nums) + 1).padStart(3, '0')}`;
+    clearSaveError();
+    const used = new Set(
+      spareParts
+        .map((p) => parseInt(String(p.sku).replace(/\D/g, ''), 10))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    );
+    let nextNum = 1;
+    while (used.has(nextNum)) nextNum += 1;
+    const sku = `PRT-${String(nextNum).padStart(3, '0')}`;
     setNewPart({
       sku,
       name: '',
@@ -167,30 +173,14 @@ const PriceSettings = () => {
       markup_percentage: Number(newPart.markup) || 0,
       active: newPart.active !== false,
     };
-    if (live) {
-      try {
-        await apiFetch('/api/admin/pricing/parts', {
-          method: 'POST',
-          body: JSON.stringify({
-            sku: part.sku,
-            name: part.name,
-            category: part.category,
-            supplier_cost: part.cost,
-            markup_percentage: part.markup,
-            is_active: part.active,
-          }),
-        });
-      } catch {
-        // Fall back to local store update
-      }
-    }
-    addSparePart(part);
+    const saved = await save(() => addSparePart(part));
+    if (!saved) return;
     setIsAddingPart(false);
   };
 
-  const handleConfirmDeletePart = () => {
+  const handleConfirmDeletePart = async () => {
     if (!deletingPart) return;
-    deleteSparePart(deletingPart.sku);
+    if (!await save(() => deleteSparePart(deletingPart.sku))) return;
     if (selectedRecord?.type === 'part' && selectedRecord?.data?.sku === deletingPart.sku) {
       setSelectedRecord(null);
     }
@@ -207,16 +197,12 @@ const PriceSettings = () => {
       label: 'Supplier Cost (RM)',
       getValue: (part) => Number(part.cost ?? part.supplier_cost ?? 0),
       render: (part) => (
-        <input
+        <PriceInput
           type="number"
           step="0.5"
           className="ch-input compact"
           value={part.cost ?? part.supplier_cost ?? 0}
-          onChange={(e) => {
-            const val = parseFloat(e.target.value) || 0;
-            updateSparePart(part.sku, { cost: val, supplier_cost: val });
-          }}
-          onBlur={() => savePart(part)}
+          onSave={(value) => updateSparePart(part.sku, { cost: value })}
         />
       ),
     },
@@ -225,16 +211,12 @@ const PriceSettings = () => {
       label: 'Markup (%)',
       getValue: (part) => Number(part.markup ?? part.markup_percentage ?? 0),
       render: (part) => (
-        <input
+        <PriceInput
           type="number"
           step="1"
           className="ch-input compact"
           value={part.markup ?? part.markup_percentage ?? 0}
-          onChange={(e) => {
-            const val = parseFloat(e.target.value) || 0;
-            updateSparePart(part.sku, { markup: val, markup_percentage: val });
-          }}
-          onBlur={() => savePart(part)}
+          onSave={(value) => updateSparePart(part.sku, { markup: value })}
         />
       ),
     },
@@ -266,6 +248,7 @@ const PriceSettings = () => {
             title="Edit Spare Part"
             onClick={(e) => {
               e.stopPropagation();
+              clearSaveError();
               setEditingPart({
                 ...part,
                 cost: part.cost ?? part.supplier_cost ?? 0,
@@ -302,7 +285,7 @@ const PriceSettings = () => {
           <p className="subtitle">
             Changes sync immediately with the AI Copilot and customer quote engine.{' '}
             <span className="mono" style={{ fontSize: '11px', color: live ? '#2ed573' : '#9ca3af' }}>
-              {live ? '● Live (Supabase)' : '○ Demo data (backend offline)'}
+              {live == null ? 'Loading pricing...' : live ? 'Pricing loaded' : 'Could not refresh pricing'}
             </span>
           </p>
         </div>
@@ -333,38 +316,55 @@ const PriceSettings = () => {
         </div>
       </div>
 
+      {!canEditPrices && (
+        <div
+          role="status"
+          style={{
+            marginBottom: '12px',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            background: 'rgba(56, 189, 248, 0.12)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            color: '#7dd3fc',
+            fontSize: '12px',
+          }}
+        >
+          View-only mode: Normal admins can inspect prices and fees. Only Superadmins can modify pricing or plans.
+        </div>
+      )}
+
       <div className="kpi-grid">
         <div className="ch-card">
           <span className="kpi-label">Base Diagnostic Fee (RM)</span>
-          <input
+          <PriceInput
             type="number"
             step="1"
             className="ch-input large-Input"
+            disabled={!canEditPrices}
             value={globalPricing.diagnosticFee}
-            onChange={(e) => updateGlobalPricing({ diagnosticFee: parseFloat(e.target.value) || 0 })}
-            onBlur={saveGlobal}
+            onSave={(value) => updateGlobalPricing({ diagnosticFee: value })}
           />
         </div>
         <div className="ch-card">
           <span className="kpi-label">Standard Labor Rate (RM / Hour)</span>
-          <input
+          <PriceInput
             type="number"
             step="1"
             className="ch-input large-Input"
+            disabled={!canEditPrices}
             value={globalPricing.laborRate}
-            onChange={(e) => updateGlobalPricing({ laborRate: parseFloat(e.target.value) || 0 })}
-            onBlur={saveGlobal}
+            onSave={(value) => updateGlobalPricing({ laborRate: value })}
           />
         </div>
         <div className="ch-card">
           <span className="kpi-label">Emergency Surge Multiplier (x)</span>
-          <input
+          <PriceInput
             type="number"
             step="0.1"
             className="ch-input large-Input"
+            disabled={!canEditPrices}
             value={globalPricing.emergencyMultiplier}
-            onChange={(e) => updateGlobalPricing({ emergencyMultiplier: parseFloat(e.target.value) || 1 })}
-            onBlur={saveGlobal}
+            onSave={(value) => updateGlobalPricing({ emergencyMultiplier: value })}
           />
         </div>
       </div>
@@ -414,9 +414,9 @@ const PriceSettings = () => {
               <button type="button" className="modal-close ch-crud-modal-close" onClick={() => setEditingPart(null)}>✕</button>
             </div>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                updateSparePart(editingPart.sku, {
+                const saved = await save(() => updateSparePart(editingPart.sku, {
                   name: editingPart.name,
                   category: editingPart.category,
                   cost: Number(editingPart.cost),
@@ -425,7 +425,8 @@ const PriceSettings = () => {
                   markup_percentage: Number(editingPart.markup),
                   active: editingPart.active,
                   is_active: editingPart.active,
-                });
+                }));
+                if (!saved) return;
                 setEditingPart(null);
               }}
               className="modal-body ch-crud-modal-body"
@@ -509,7 +510,8 @@ const PriceSettings = () => {
 
               <div className="modal-footer ch-crud-modal-footer" style={{ marginTop: '16px' }}>
                 <button type="button" className="btn-cancel btn-small outline ch-modal-cancel" onClick={() => setEditingPart(null)}>Cancel</button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">Save to Supabase</button>
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">Save Changes</button>
               </div>
             </form>
           </div>
@@ -607,7 +609,8 @@ const PriceSettings = () => {
 
               <div className="modal-footer ch-crud-modal-footer" style={{ marginTop: '16px' }}>
                 <button type="button" className="btn-cancel btn-small outline ch-modal-cancel" onClick={() => setIsAddingPart(false)}>Cancel</button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">Save to Supabase</button>
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">Add</button>
               </div>
             </form>
           </div>
@@ -666,7 +669,7 @@ const PriceSettings = () => {
         parts={spareParts}
         isOpen={isHealthAssistantOpen}
         onClose={() => setIsHealthAssistantOpen(false)}
-        onApplyDiff={(diff) => updateSparePart(diff.sku, { [diff.field]: diff.proposed_value })}
+        onApplyDiff={(diff) => updateSparePart(diff.sku, { [diff.field]: diff.proposed_value }).catch((error) => alert(error.message))}
       />
     </div>
   );

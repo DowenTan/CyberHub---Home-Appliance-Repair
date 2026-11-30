@@ -9,7 +9,7 @@ export const useChatStore = create(
         {
           role: 'assistant',
           content:
-            'CyberHub Admin Copilot online. Try commands like:\n• "Set diagnostic fee to RM 65"\n• "Change PRT-045 markup to 60%"\n• "Dispatch T-092 to ORD-882"\n• "Zoom graph to May"',
+            'Ask me to check the database, show pending orders, or open technician registration.',
           triggers: [],
           timestamp: new Date().toISOString(),
         },

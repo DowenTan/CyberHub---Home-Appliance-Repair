@@ -34,6 +34,9 @@ class MockQueryBuilder:
     def eq(self, *args, **kwargs):
         return self
 
+    def ilike(self, *args, **kwargs):
+        return self
+
     def or_(self, *args, **kwargs):
         return self
 
@@ -56,9 +59,11 @@ def test_create_order_endpoint():
     mock_sb = MagicMock()
     mock_sb.table.return_value = MockQueryBuilder([{"id": "uuid-1", "booking_number": "CH-123456"}])
 
+    mock_sb.rpc.return_value = MockQueryBuilder({"id": "uuid-1", "booking_number": "CH-101"})
     with patch.object(smart_orders, "supabase", mock_sb):
         payload = OrderCreate(
             booking_number="ORD-101",
+            customer="Walk-in Customer",
             appliance="Bosch Washing Machine",
             issue="Not draining",
             urgency="HIGH",
@@ -71,7 +76,8 @@ def test_create_order_endpoint():
 
 def test_update_and_delete_order_endpoint():
     mock_sb = MagicMock()
-    mock_sb.table.return_value = MockQueryBuilder([{"booking_number": "CH-101", "status": "dispatched"}])
+    mock_sb.table.return_value = MockQueryBuilder([{"id": "uuid-1", "booking_number": "CH-101", "status": "scheduled"}])
+    mock_sb.rpc.return_value = MockQueryBuilder({"id": "uuid-1", "status": "scheduled"})
 
     with patch.object(smart_orders, "supabase", mock_sb):
         update_res = smart_orders.update_order("ORD-101", OrderUpdate(status="DISPATCHED"))
@@ -83,7 +89,7 @@ def test_update_and_delete_order_endpoint():
 
 def test_create_and_update_technician_endpoint():
     mock_sb = MagicMock()
-    mock_sb.table.return_value = MockQueryBuilder([{"employee_code": "T-109", "full_name": "Chong Wei Ming"}])
+    mock_sb.table.return_value = MockQueryBuilder([{"id": 109, "user_id": "test-user-id", "employee_code": "T-109", "full_name": "Chong Wei Ming"}])
 
     with patch.object(technicians, "supabase", mock_sb):
         create_payload = TechnicianCreate(
@@ -102,7 +108,9 @@ def test_create_and_update_technician_endpoint():
         assert update_res["message"] == "Technician T-109 updated"
 
         del_res = technicians.delete_technician("T-109")
-        assert del_res["message"] == "Technician T-109 deleted"
+        assert del_res["message"] == "Technician T-109 removed"
+        mock_sb.rpc.assert_called_with("delete_dashboard_technician", {"p_id": 109})
+        mock_sb.auth.admin.delete_user.assert_not_called()
 
 
 def test_pricing_parts_patch_and_delete_endpoint():
@@ -120,10 +128,16 @@ def test_pricing_parts_patch_and_delete_endpoint():
 
 def test_dispatch_assign_endpoint():
     mock_sb = MagicMock()
-    mock_sb.table.return_value = MockQueryBuilder([])
-
-    with patch.object(dispatch, "supabase", mock_sb):
+    mock_sb.table.return_value = MockQueryBuilder([{"employee_code": "T-102", "user_id": "tech-uuid"}])
+    mock_sb.rpc.return_value.execute.return_value.data = {"assignment_id": "assignment-uuid"}
+    with patch.object(dispatch, "supabase", mock_sb), patch.object(
+        dispatch.dispatch_engine, "get_repair_request", return_value={"id": "order-uuid"}
+    ):
         req = dispatch.AssignRequest(order_id="ORD-101", tech_code="T-102")
         res = dispatch.assign_technician(req)
+        mock_sb.rpc.assert_called_once_with("dashboard_dispatch_offer", {
+            "p_repair": "order-uuid", "p_technician": "tech-uuid", "p_replace": True,
+        })
+        assert res["assignment"]["assignment_id"] == "assignment-uuid"
         assert res["status"] == "ok"
         assert res["tech_code"] == "T-102"

@@ -12,7 +12,7 @@ export default function ProtectedRoute({ children, allowedRoles = null }) {
   const { isWarningOpen, secondsRemaining, staySignedIn, signOutNow } = useIdleTimeout();
 
   if (loading) {
-    return <LoadingScreen welcomeHeading="Welcome to CyberHub Operations Control" />;
+    return <LoadingScreen />;
   }
 
   // Not logged in -> redirect to login
@@ -21,7 +21,7 @@ export default function ProtectedRoute({ children, allowedRoles = null }) {
   }
 
   // Logged in but not staff -> access denied
-  if (profile && !profile.is_staff) {
+  if (profile && !profile.is_staff && !profile.is_super_admin && !profile.roles?.includes('super_admin')) {
     return (
       <div
         style={{

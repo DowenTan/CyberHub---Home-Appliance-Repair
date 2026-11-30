@@ -20,6 +20,7 @@ export default function LocationPicker({ value, disabled = false, onChange, onBu
   const [results, setResults] = useState<GeocodedAddress[] | null>(null)
   const mapKey = process.env.EXPO_PUBLIC_GEOAPIFY_MAP_KEY?.trim()
   const android = Platform.OS === 'android'
+  const addressLookup = android && process.env.EXPO_PUBLIC_ADDRESS_LOOKUP_ENABLED === 'true'
   const vector = android && !!mapKey
   const frame = useRef<HTMLIFrameElement | null>(null)
   const request = useRef<AbortController | null>(null)
@@ -41,8 +42,8 @@ export default function LocationPicker({ value, disabled = false, onChange, onBu
     const controller = new AbortController()
     request.current = controller; setBusy(true); busyCallback.current?.(true); setError(''); setMessage('')
     try {
-      const patch = await requestLocation(controller.signal, !android)
-      if (android) {
+      const patch = await requestLocation(controller.signal, !addressLookup)
+      if (addressLookup) {
         const pin = { latitude: Number(patch.latitude), longitude: Number(patch.longitude) }
         if (controller.signal.aborted) return
         if (map) { showMap(pin); return }
@@ -107,7 +108,7 @@ export default function LocationPicker({ value, disabled = false, onChange, onBu
   function closeMap() { setMap(null); setPreview(null); setResults(null); busyCallback.current?.(false) }
   async function acceptPin() {
     if (!preview) return
-    if (!android) { onChange(coordinatePatch(preview)); setMessage('Map pin added. Review your address before saving.'); closeMap(); return }
+    if (!addressLookup) { onChange(coordinatePatch(preview)); setMessage('Map pin added. Review your address before saving.'); closeMap(); return }
     await mapRequest(async signal => {
       await applyPin(preview, signal)
       if (!signal.aborted) closeMap()
@@ -123,11 +124,11 @@ export default function LocationPicker({ value, disabled = false, onChange, onBu
     <Text style={ui.body}>Use GPS to fill coordinates and available address details, or choose a map pin. Please check the result.</Text>
     <Button title="Use my current location" secondary disabled={disabled || (!!map && !android)} busy={busy} onPress={() => { void locate() }} />
     {busy && !map && <Button title="Cancel location request" secondary onPress={cancelGPS} />}
-    <Text style={[ui.body, { marginTop: 12 }]}><Text>The map shares the viewed area with </Text><Text>{vector ? 'Geoapify' : 'OpenStreetMap'}</Text>. {android && 'Address searches and selected pins are sent to Geoapify.'}</Text>
+    <Text style={[ui.body, { marginTop: 12 }]}><Text>The map shares the viewed area with </Text><Text>{vector ? 'Geoapify' : 'OpenStreetMap'}</Text>. {addressLookup && 'Address searches and selected pins are sent to Geoapify.'}</Text>
     {!map && <Button title="Open map to choose a pin" secondary disabled={disabled || busy || !canMap} onPress={openMap} />}
     {!canMap && <Text style={ui.body}>Map unavailable in this app version. You can enter coordinates manually.</Text>}
     {map && <View style={{ marginTop: 12 }}>
-      {android && <>
+      {addressLookup && <>
         <Field label="Search address" value={query} maxLength={160} editable={!busy} onChangeText={text => { setQuery(text); setResults(null) }} returnKeyType="search" />
         <Button title="Search" secondary disabled={busy || query.trim().length < 3} onPress={() => void mapRequest(async signal => {
           const found = await searchAddresses(query.trim(), signal)
@@ -139,7 +140,7 @@ export default function LocationPicker({ value, disabled = false, onChange, onBu
       {mapView}
       {vector && <Text style={ui.body}><Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.geoapify.com/').catch(() => {})}>© Geoapify</Text> · <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}>© OpenStreetMap contributors</Text></Text>}
       <Text style={ui.body}>{preview ? t('Preview: {latitude}, {longitude}', { latitude: preview.latitude.toFixed(6), longitude: preview.longitude.toFixed(6) }) : 'Move the map to choose a pin.'}</Text>
-      <Button title={android ? 'Use this pin and fill address' : 'Use this pin'} disabled={!preview || disabled || busy} onPress={() => void acceptPin()} />
+      <Button title={addressLookup ? 'Use this pin and fill address' : 'Use this pin'} disabled={!preview || disabled || busy} onPress={() => void acceptPin()} />
       <Button title="Cancel map" secondary disabled={busy} onPress={closeMap} />
     </View>}
     <Message text={error} error /><Message text={message} />

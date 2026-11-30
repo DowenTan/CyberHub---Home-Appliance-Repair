@@ -12,11 +12,11 @@ Implements:
 - Audit event logging into public.audit_logs
 """
 
-import hmac
+from functools import lru_cache
 import os
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional
 import jwt
 from fastapi import Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -25,8 +25,6 @@ from pydantic import BaseModel, Field
 ENV = os.environ.get("ENV", os.environ.get("ENVIRONMENT", "development")).lower()
 JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
-# Fallback signing secret in development if SUPABASE_JWT_SECRET not provided
-DEV_JWT_SECRET = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "cyberhub-dev-jwt-fallback-secret-2026")
 REQUIRE_MFA = os.environ.get("REQUIRE_MFA", "false").lower() in ("true", "1", "yes")
 
 # In-memory cache for user roles: user_id -> (timestamp, roles_list, branch_ids_list)
@@ -75,59 +73,39 @@ class AuthenticatedUser(BaseModel):
         return branch_id in self.branch_ids
 
 
-def get_jwt_secret() -> str:
-    """Return configured JWT secret or dev fallback."""
-    if JWT_SECRET:
-        return JWT_SECRET
-    return DEV_JWT_SECRET
+@lru_cache(maxsize=1)
+def _project_signing_keys(project_url: str):
+    return jwt.PyJWKClient(f"{project_url.rstrip('/')}/auth/v1/.well-known/jwks.json")
 
 
 def decode_jwt_token(token: str) -> Dict[str, Any]:
-    """Decode and verify Supabase JWT token with 30s clock skew tolerance."""
-    secret = get_jwt_secret()
-
-    # Supabase tokens typically use HS256 with the JWT secret
+    """Verify project access tokens before using their identity and role claims."""
     try:
-        # Note: leeway=30 allows 30 seconds of clock-skew
-        payload = jwt.decode(
-            token,
-            secret,
-            algorithms=["HS256", "RS256"],
-            options={
-                "verify_signature": True,
-                "verify_exp": True,
-                "verify_aud": False,  # We verify aud manually below for flexibility
-            },
-            leeway=30,
-        )
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Unauthorized: Token has expired",
-            headers={"WWW-Authenticate": 'Bearer error="invalid_token", error_description="Token expired"'},
-        )
-    except jwt.InvalidTokenError as exc:
-        # In non-production, if JWT_SECRET was not provided or differs from Supabase Auth secret,
-        # decode claims with expiration check so staff can log in during development without key mismatch
-        if ENV != "production" and not JWT_SECRET:
-            try:
-                payload = jwt.decode(
-                    token,
-                    options={"verify_signature": False, "verify_exp": True},
-                    leeway=30,
-                )
-            except Exception:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=f"Unauthorized: Invalid token signature ({exc})",
-                    headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
-                )
+        algorithm = jwt.get_unverified_header(token).get("alg")
+        options = {"verify_aud": False, "require": ["exp", "sub"]}
+        if algorithm in ("ES256", "RS256") and SUPABASE_URL:
+            key = _project_signing_keys(SUPABASE_URL).get_signing_key_from_jwt(token).key
+            payload = jwt.decode(token, key, algorithms=[algorithm], options=options, leeway=30)
+        elif algorithm == "HS256" and JWT_SECRET:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"], options=options, leeway=30)
+        elif algorithm == "HS256":
+            # Legacy projects without a locally configured signing secret can verify with Auth.
+            from core.database import supabase
+            verified = supabase.auth.get_user(token)
+            if not verified or not verified.user:
+                raise ValueError("Unknown session")
+            payload = jwt.decode(token, options={**options, "verify_signature": False, "verify_exp": True}, leeway=30)
+            if str(verified.user.id) != payload.get("sub"):
+                raise ValueError("Session identity mismatch")
         else:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Unauthorized: Invalid token signature ({exc})",
-                headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
-            )
+            raise ValueError("Unsupported signing algorithm")
+    except jwt.MissingRequiredClaimError as exc:
+        detail = "Token missing subject claim" if exc.claim == "sub" else "Token missing required claim"
+        raise HTTPException(401, f"Unauthorized: {detail}", headers={"WWW-Authenticate": "Bearer"}) from exc
+    except jwt.ExpiredSignatureError as exc:
+        raise HTTPException(401, "Unauthorized: Token has expired", headers={"WWW-Authenticate": "Bearer"}) from exc
+    except Exception as exc:
+        raise HTTPException(401, "Unauthorized: Invalid token", headers={"WWW-Authenticate": "Bearer"}) from exc
 
     # Audience check: Supabase default audience is 'authenticated'
     aud = payload.get("aud")
@@ -166,7 +144,10 @@ def fetch_user_roles_and_branches(user_id: str) -> tuple[List[str], List[Optiona
     roles: List[str] = []
     branches: List[Optional[str]] = []
     try:
-        from core.database import supabase
+        try:
+            from core.database import supabase
+        except ImportError:
+            from backend.core.database import supabase
         res = supabase.table("user_roles").select("role, branch_id").eq("user_id", user_id).execute()
         for row in res.data or []:
             r = row.get("role")
@@ -207,19 +188,24 @@ def log_audit_event(
             else:
                 sanitized_details[k] = v
 
+    log_id = str(uuid.uuid4())
     try:
-        from core.database import supabase
-        supabase.table("audit_logs").insert({
-            "id": str(uuid.uuid4()),
+        try:
+            from core.database import get_db
+        except ImportError:
+            from backend.core.database import get_db
+        db = get_db()
+        db.table("audit_logs").insert({
+            "id": log_id,
             "actor_id": actor_id,
             "event_type": event_type,
             "details": sanitized_details,
             "ip_address": ip_address,
             "user_agent": user_agent,
         }).execute()
+        return log_id
     except Exception:
-        # Never break request flow if audit log fails
-        pass
+        return None
 
 
 def is_localhost(host: Optional[str]) -> bool:
@@ -324,14 +310,7 @@ def current_user(
             if jwt_role and jwt_role in ALL_ROLES:
                 roles = [jwt_role]
 
-        # Also fallback to user_metadata or email keywords in non-production
-        if not roles:
-            user_meta = payload.get("user_metadata", {})
-            meta_role = user_meta.get("role")
-            if meta_role and meta_role in ALL_ROLES:
-                roles = [meta_role]
-            elif email and "admin" in email.lower() and ENV != "production":
-                roles = ["super_admin"]
+        # User-editable metadata and email addresses cannot grant dashboard privileges.
 
         return AuthenticatedUser(
             id=user_id,
@@ -352,6 +331,19 @@ def current_user(
         detail="Unauthorized: Missing or invalid Authorization header",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def get_current_user_optional(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+    x_dev_user: Optional[str] = Header(None),
+) -> Optional[AuthenticatedUser]:
+    """Optional user dependency for public or hybrid routes like chat & polling."""
+    try:
+        return current_user(request, authorization=authorization, x_dev_user=x_dev_user)
+    except Exception:
+        return None
+
 
 
 def require_role(*allowed_roles: str) -> Callable:

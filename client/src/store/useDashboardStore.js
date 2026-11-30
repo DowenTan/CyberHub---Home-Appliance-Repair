@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   getGlobalPricing,
   updateGlobalPricing as apiUpdateGlobalPricing,
@@ -17,31 +17,36 @@ import {
   deleteOrder as apiDeleteOrder,
   assignDispatch,
   listAdminUsers,
+  inviteStaffUser,
   updateAdminUser,
+  deleteAdminUser,
   listCustomers,
   createCustomer as apiCreateCustomer,
   updateCustomer as apiUpdateCustomer,
+  deleteCustomer as apiDeleteCustomer,
   listAuditLogs,
   undoAuditLogAction,
+  redoAuditLogAction,
   recordAuditEvent,
 } from '../lib/api';
 import { useAuthStore } from './useAuthStore';
-import {
-  INITIAL_GLOBAL_PRICING,
-  INITIAL_ORDERS,
-  INITIAL_TECHNICIANS,
-  INITIAL_SPARE_PARTS,
-  INITIAL_CUSTOMERS,
-  INITIAL_ADMINS,
-  INITIAL_AUDIT_LOGS,
-  generateGoogleStrongPassword,
-} from './initialDbData';
+import { formatUnifiedPhone } from '../lib/phoneUtils';
+import { resolveServiceZone } from '../lib/locationZones';
+import { generateGoogleStrongPassword } from './initialDbData';
+
+function withoutPassword(record) {
+  const copy = { ...record };
+  delete copy.password;
+  return copy;
+}
+
+const omitStoredPassword = (key, value) => key.toLowerCase() === 'password' ? undefined : value;
 
 const createAuditEntry = (action, target, details, revertData = null) => {
-  let actorName = 'Super Admin';
-  let actorEmail = 'admin@cyberhub.com';
-  let actorRole = 'super_admin';
-  let actorId = 'usr-current';
+  let actorName = '';
+  let actorEmail = '';
+  let actorRole = '';
+  let actorId = '';
 
   try {
     const authState = useAuthStore?.getState ? useAuthStore.getState() : null;
@@ -58,6 +63,8 @@ const createAuditEntry = (action, target, details, revertData = null) => {
       }
       if (profile?.roles?.[0]) {
         actorRole = profile?.roles[0];
+      } else if (profile?.is_super_admin) {
+        actorRole = 'super_admin';
       }
       if (user?.id || profile?.id) {
         actorId = user?.id || profile?.id;
@@ -84,11 +91,36 @@ const createAuditEntry = (action, target, details, revertData = null) => {
     details: typeof details === 'string' ? details : JSON.stringify(details),
     status: 'applied',
     reversible: Boolean(revertData),
-    revertData,
+    revertData: revertData?.previousData
+      ? { ...revertData, previousData: withoutPassword(revertData.previousData) }
+      : revertData,
     revertedAt: null,
     revertedBy: null,
     isCurrentUser: true,
   };
+};
+
+const emitAudit = (log) => {
+  Promise.resolve(
+    recordAuditEvent(log.action, {
+      target: log.target,
+      details: log.details,
+      actor_role: log.actorRole || 'super_admin',
+      actor_name: log.actorName || 'Super Admin',
+      reversible: Boolean(log.revertData),
+      revert_data: log.revertData || null,
+    })
+  )
+    .then((res) => {
+      if (res?.id) {
+        useDashboardStore.setState((state) => ({
+          auditLogs: (state.auditLogs || []).map((item) =>
+            item.id === log.id ? { ...item, id: res.id } : item
+          ),
+        }));
+      }
+    })
+    .catch(() => {});
 };
 
 const normalizeCerts = (rawCertifications, rawCerts) => {
@@ -111,59 +143,55 @@ const normalizeCerts = (rawCertifications, rawCerts) => {
         .filter(Boolean)
         .map((title) => ({
           title,
-          status: 'verified',
-          issuer: 'CyberHub Academy',
+          status: 'unverified',
         }))
     : [];
 
-  return { certs: certString, certifications: certArray };
+  return { certs: certString, certifications: Array.isArray(rawCertifications) && rawCertifications.length ? rawCertifications : certArray };
 };
+
+function orderPayload(order) {
+  const { customer, customer_id, appliance, issue, location, urgency, priority, status, cost,
+    aiEstimate, assignedTech, matchedTech, matchedTechCode, matchedTechZone, partsStock,
+    routeMode, dispatchNotes, reserveVanParts, cancellationReason } = order;
+  return { customer, customer_id, appliance, issue, location, urgency, priority, status, cost,
+    aiEstimate, assignedTech, matchedTech, matchedTechCode, matchedTechZone, partsStock,
+    routeMode, dispatchNotes, reserveVanParts, cancellationReason };
+}
+
+const emptyRecords = () => ({
+  globalPricing: {}, spareParts: [], orders: [], technicians: [], customers: [], admins: [],
+  auditLogs: [], loadErrors: {}, diagnosticsLogs: [], selectedRecord: null,
+});
+let generation = 0;
+let pricingWrite = Promise.resolve();
 
 export const useDashboardStore = create(
   persist(
     (set, get) => ({
-      userProfile: {
-        username: 'Super Admin',
-        role: 'Superadmin',
-        email: 'admin@cyberhub.my',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-        avatarFrame: 'neon-orange',
-        password: 'Admin@CyberHub2026!',
-      },
-
-      globalPricing: INITIAL_GLOBAL_PRICING,
-      spareParts: INITIAL_SPARE_PARTS,
-      orders: INITIAL_ORDERS,
-      technicians: INITIAL_TECHNICIANS,
-      customers: [],
-      admins: INITIAL_ADMINS,
-      auditLogs: [],
-
-      selectedRecord: null,
+      userProfile: {},
+      ...emptyRecords(),
+      resetOperationalData: () => { generation += 1; set(emptyRecords()); },
       setSelectedRecord: (record) => set({ selectedRecord: record }),
       clearSelectedRecord: () => set({ selectedRecord: null }),
 
-      diagnosticsLogs: [
-        { id: 'DIAG-401', time: '2026-05-10 14:50', appliance: 'LG Front Load Washer', symptoms: 'Loud grinding noise during spin cycle + OE error', predictedFault: 'Blocked Drain Pump / Worn Bearing', confidence: 94, recommendedPart: 'PRT-045', estCost: 155 },
-        { id: 'DIAG-402', time: '2026-05-10 14:20', appliance: 'Panasonic 1.5HP Split AC', symptoms: 'Outdoor compressor clicks off after 5 seconds', predictedFault: 'Faulty Thermistor / Capacitor', confidence: 89, recommendedPart: 'PRT-092', estCost: 210 },
-        { id: 'DIAG-403', time: '2026-05-10 12:30', appliance: 'Samsung Twin Cooling Fridge', symptoms: 'Ice buildup on evaporator fan cover', predictedFault: 'Defrost Heater & Relay Failure', confidence: 91, recommendedPart: 'PRT-108', estCost: 185 },
-        { id: 'DIAG-404', time: '2026-05-10 10:15', appliance: 'Daikin 2.0HP Inverter AC', symptoms: 'Louvers stuck midway + blinking green LED', predictedFault: 'Stepper Louver Motor Jam', confidence: 96, recommendedPart: 'PRT-115', estCost: 140 },
-        { id: 'DIAG-405', time: '2026-05-10 09:05', appliance: 'Bosch Series 6 Dishwasher', symptoms: 'E24 drainage fault code on display', predictedFault: 'Siphon Filter & Drain Hose Blockage', confidence: 92, recommendedPart: 'PRT-045', estCost: 160 },
-      ],
-
       // Safe API fetcher that retrieves data through typed FastAPI backend endpoints
       fetchSupabaseData: async () => {
+        const current = generation;
+        const commit = (changes) => { if (generation === current) set(changes); };
+        const errors = {};
+        const failed = (key) => { errors[key] = true; };
         try {
           // 1. Fetch Global Pricing Settings
+          const previousPricing = get().globalPricing;
           let globalSet = null;
           try {
             globalSet = await getGlobalPricing();
           } catch {
-            /* ignore API error */
+            failed('globalPricing');
           }
-          if (globalSet) {
-            set((state) => ({
+          if (globalSet && previousPricing === get().globalPricing) {
+            commit((state) => ({
               globalPricing: {
                 diagnosticFee: Number(globalSet.diagnostic_fee ?? state.globalPricing.diagnosticFee),
                 laborRate: Number(globalSet.standard_labor_rate ?? state.globalPricing.laborRate),
@@ -173,78 +201,55 @@ export const useDashboardStore = create(
           }
 
           // 2. Fetch Spare Parts Catalog
+          const previousParts = get().spareParts;
           let parts = null;
           try {
             parts = await getSpareParts();
           } catch {
-            /* ignore API error */
+            failed('spareParts');
           }
-          if (parts && parts.length > 0) {
-            set({
+          if (Array.isArray(parts) && get().spareParts === previousParts) {
+            commit({
               spareParts: parts.map((p) => {
                 const cost = Number(p.supplier_cost ?? p.cost ?? 0);
                 const markup = Number(p.markup_percentage ?? p.markup ?? 0);
                 return {
-                  sku: p.sku || p.part_sku || 'PRT-000',
+                  sku: p.sku || p.part_sku || '',
                   name: p.name || p.part_name || 'Component',
                   category: p.category || 'General',
                   cost,
                   markup,
                   finalPrice: Number(p.final_price ?? (cost * (1 + markup / 100))),
                   active: p.is_active ?? p.active ?? true,
-                  time: (p.created_at || p.time || '').slice(0, 16).replace('T', ' ') || '2026-05-01 09:00',
+                  time: (p.created_at || p.time || '').slice(0, 16).replace('T', ' ') || '',
                 };
               }),
             });
           }
 
           // 3. Fetch Repair Requests (Orders)
+          const previousReqs = get().orders;
           let reqs = null;
           try {
             reqs = await getOrders();
           } catch {
-            /* ignore API error */
+            failed('orders');
           }
 
-          if (reqs && reqs.length > 0) {
-            const FALLBACK_TECHS = [
-              { name: 'Sarah Izzah', code: 'T-001', zone: 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)' },
-              { name: 'Jason Rahman', code: 'T-002', zone: 'Selangor (Petaling Jaya / Subang Jaya / Sunway)' },
-              { name: 'Nurul Hakim', code: 'T-003', zone: 'Selangor (Shah Alam / Klang / Kota Kemuning)' },
-              { name: 'Kelvin Kaur', code: 'T-004', zone: 'Penang (Georgetown / Bayan Lepas / Butterworth)' },
-              { name: 'Farah Hassan', code: 'T-005', zone: 'Johor (Johor Bahru / Iskandar Puteri / Skudai)' },
-              { name: 'Hafiz Aziz', code: 'T-006', zone: 'Selangor (Cyberjaya / Putrajaya / Puchong)' },
-              { name: 'Satou Kenji', code: 'T-007', zone: 'Kuala Lumpur (Bangsar / Mont Kiara / Damansara)' },
-            ];
-
-            set({
-              orders: reqs.map((r, idx) => {
+          if (Array.isArray(reqs) && get().orders === previousReqs) {
+            commit({
+              orders: reqs.map((r) => {
                 const applianceStr = r.appliance || (r.appliances
                   ? `${r.appliances.brand || ''} ${r.appliances.model || r.appliances.category || 'Appliance'}`.trim()
                   : (r.appliance_name || 'Home Appliance'));
-                const bookingCode = r.id && String(r.id).startsWith('ORD-')
-                  ? r.id
-                  : (r.booking_number
-                    ? (r.booking_number.startsWith('CH-') ? `ORD-${r.booking_number.slice(3, 9).toUpperCase()}` : r.booking_number)
-                    : `ORD-${String(r.id || '').slice(0, 4).toUpperCase()}`);
+                const bookingCode = (r.booking_number || r.id || '').replace(/^CH-/, 'ORD-');
 
                 const urgencyVal = (r.urgency || 'NORMAL').toUpperCase();
                 const priorityVal = r.priority || (urgencyVal === 'CRITICAL' ? 'Critical' : urgencyVal === 'URGENT' ? 'High' : 'Normal');
-                const partsStockVal = r.partsStock || r.parts_stock || (urgencyVal === 'LOW' ? 'Order Required' : 'Van Stocked');
-
-                const fb = FALLBACK_TECHS[idx % FALLBACK_TECHS.length];
-                const rawMatched = r.matchedTech || r.matched_tech || '';
-                const rawAssigned = r.assignedTech || r.assigned_tech_code || '';
-                const validMatched = rawMatched && !rawMatched.toLowerCase().includes('auto-dispatched');
-                const validAssigned = rawAssigned && !rawAssigned.toLowerCase().includes('auto-dispatched');
-
-                const matchedTechVal = validMatched ? rawMatched : (validAssigned ? rawAssigned : fb.name);
-                const matchedTechCodeVal = r.matchedTechCode || r.matched_tech_code || fb.code;
-                const matchedTechZoneVal = r.matchedTechZone || r.matched_tech_zone || r.location || fb.zone;
-                const assignedTechVal = validAssigned ? rawAssigned : matchedTechVal;
+                const partsStockVal = r.partsStock || r.parts_stock || '';
 
                 const dateStr = r.created_at || r.time || '';
-                let dateCat = 'Today';
+                let dateCat = '';
                 if (dateStr) {
                   const d = new Date(dateStr);
                   const now = new Date();
@@ -257,210 +262,182 @@ export const useDashboardStore = create(
 
                 return {
                   id: bookingCode,
-                  raw_id: r.id || r.raw_id,
-                  customer: r.customer || r.profiles?.full_name || r.customer_name || 'Walk-In Customer',
+                  raw_id: r.raw_id || r.id,
+                  customer_id: r.customer_id,
+                  quotations: r.quotations || [],
+                  cost: r.cost,
+                  routeMode: r.routeMode,
+                  dispatchNotes: r.dispatchNotes,
+                  reserveVanParts: r.reserveVanParts,
+                  cancellationReason: r.cancellationReason,
+                  customer: r.customer || r.profiles?.full_name || r.customer_name || '',
                   appliance: applianceStr || 'Home Appliance',
                   issue: r.issue || r.issue_title || r.issue_description || 'Service Request',
-                  location: r.location || r.city_zone || 'Klang Valley',
+                  location: r.location || r.city_zone || '',
                   urgency: urgencyVal,
                   priority: priorityVal,
                   partsStock: partsStockVal,
-                  matchedTech: matchedTechVal,
-                  matchedTechCode: matchedTechCodeVal,
-                  matchedTechZone: matchedTechZoneVal,
+                  matchedTech: r.matchedTech || r.matched_tech || '',
+                  matchedTechCode: r.matchedTechCode || r.matched_tech_code || '',
+                  matchedTechZone: r.matchedTechZone || r.matched_tech_zone || '',
                   dateCategory: dateCat,
-                  aiEstimate: Number(r.aiEstimate ?? r.ai_estimate ?? 165.0),
+                  aiEstimate: r.aiEstimate ?? r.ai_estimate ?? null,
                   status: (r.status || 'PENDING').toUpperCase(),
-                  assignedTech: assignedTechVal,
-                  time: (r.created_at || r.time || '').slice(0, 16).replace('T', ' ') || '2026-11-08 15:00',
+                  assignedTech: r.assignedTech || r.assigned_tech_code || '',
+                  time: (r.created_at || r.time || '').slice(0, 16).replace('T', ' ') || '',
                 };
               }),
             });
           }
 
           // 4. Fetch Technicians Roster
+          const previousTechs = get().technicians;
           let techs = null;
           try {
             techs = await getTechnicians();
           } catch {
-            /* ignore API error */
+            failed('technicians');
           }
 
-          if (techs && techs.length > 0) {
-            const MALAYSIAN_NAMES = [
-              'Mohd Faris bin Azman', 'Chong Wei Ming', 'Kavitha Rajan',
-              'Ahmad Syakir bin Rosli', 'Lucas Tan Kai Wen', 'Nur Aishah binti Ismail',
-              'Daniel Lee Zhi Hao', 'Siti Sarah binti Yusof', 'Vikram Nair'
-            ];
-
-            set((state) => ({
-              technicians: techs.map((t) => {
-                const techId = t.id;
-                const techCode = t.employee_code || t.code || (techId ? `T-${techId}` : 'T-000');
-                const existing = state.technicians?.find((ex) => (ex.code || '').toUpperCase() === techCode.toUpperCase());
-                let name = (t.full_name || t.name || '').trim();
-                if (!name || name === techCode || name.startsWith('T-') || name.startsWith('TECH-') || /^\d+$/.test(name) || name.toLowerCase().includes('technician (')) {
-                  const digits = String(techCode).replace(/\D/g, '') || String(techId || '0');
-                  name = MALAYSIAN_NAMES[parseInt(digits, 10) % MALAYSIAN_NAMES.length];
-                }
-                const rawPhone = t.phone_number || t.phoneNumber || existing?.phoneNumber || '+60123456789';
-                const phone = String(rawPhone).replace(/\s+/g, '');
-                const zone = t.zone || existing?.zone || 'Klang Valley';
-                let certsNormalized = 'EPA Universal 608 Certified';
-                const rawC = t.certifications || t.certs;
-                if (Array.isArray(rawC)) {
-                  const list = rawC.map(c => (typeof c === 'object' ? (c.title || c.name || '') : String(c))).filter(Boolean);
-                  if (list.length) certsNormalized = list.join(', ');
-                } else if (typeof rawC === 'string' && rawC.trim()) {
-                  certsNormalized = rawC.trim();
-                } else if (t.bio && t.bio.includes('Primary Certifications:')) {
-                  certsNormalized = t.bio.replace('Primary Certifications:', '').trim();
-                }
-
-                const { certs: safeCerts, certifications: safeCertArray } = normalizeCerts(t.certifications, certsNormalized);
-
-                // Preserve manually typed password and Tech ID email
-                const password = t.password || existing?.password || generateGoogleStrongPassword();
-                const email = (t.email || existing?.email || `${techCode.toLowerCase()}@cyberhub.com`).toLowerCase();
-
-                return {
-                  id: techId,
-                  code: techCode,
-                  time: (t.created_at || t.time || '').slice(0, 16).replace('T', ' ') || '2026-05-01 08:30',
-                  name,
-                  email,
-                  password,
-                  specialty: t.specialty || existing?.specialty || 'HVAC Specialist',
-                  zone,
-                  phoneNumber: phone,
-                  customerComment: t.customerComment || t.customer_comment || 'Arrived on time and resolved the fault efficiently. Highly recommended!',
-                  customerCommentAuthor: t.customerCommentAuthor || t.customer_comment_author || 'Verified Customer',
-                  customerCommentRating: Number(t.customerCommentRating ?? t.customer_comment_rating ?? 5.0),
-                  rating: Number(t.average_rating ?? t.rating ?? 4.8),
-                  completedJobs: Number(t.completed_jobs ?? t.completedJobs ?? 0),
-                  status: (t.availability_status || t.status || 'AVAILABLE').toUpperCase(),
-                  avatar: t.avatar_url || t.avatar || '/logo1.png',
-                  avatar_url: t.avatar_url || t.avatar || '/logo1.png',
-                  certs: safeCerts,
-                  certifications: safeCertArray,
-                };
-              }),
-            }));
+          if (generation === current && Array.isArray(techs) && get().technicians === previousTechs) {
+            get().setTechnicians(techs);
           }
 
           // 5. Fetch Customers (strictly from Database)
           try {
+            const before = get().customers;
             const custs = await listCustomers();
-            set({
-              customers: Array.isArray(custs)
-                ? custs.map((c) => ({
+            if (Array.isArray(custs) && before === get().customers) {
+              commit((state) => ({
+                customers: custs.map((c) => {
+                  const totalOrders = Number(c.total_orders ?? c.totalOrders ?? 0);
+                  const totalSpend = Number(c.total_spend ?? c.totalSpend ?? 0);
+                  const computedSegment =
+                    totalSpend >= 1500
+                      ? 'HIGH_VALUE'
+                      : totalSpend >= 500 || totalOrders > 1
+                      ? 'RETURNING'
+                      : totalSpend > 0
+                      ? 'STANDARD'
+                      : (c.value_segment || c.segment || 'STANDARD');
+                  const rawSeg = String(c.value_segment || c.segment || '').toLowerCase();
+                  const resolvedTier = (
+                    c.membership_tier ||
+                    c.membershipTier ||
+                    (['member', 'essential', 'plus', 'premier'].includes(rawSeg) ? rawSeg : 'member')
+                  ).toLowerCase();
+                  return {
                     id: c.id,
+                    raw_id: c.raw_id || c.user_id,
                     name: c.full_name || c.name || 'Valued Customer',
                     email: c.email || '',
-                    password: c.password || generateGoogleStrongPassword(),
-                    phone: c.phone || '+60 12-345 6789',
-                    city: c.city || 'Klang Valley',
-                    address: c.address || 'Klang Valley, Malaysia',
-                    totalOrders: Number(c.total_orders ?? c.totalOrders ?? 0),
-                    totalSpend: Number(c.total_spend ?? c.totalSpend ?? 0),
-                    segment: c.value_segment || c.segment || 'STANDARD',
+                    phone: c.phone || '',
+                    city: resolveServiceZone(c.city || ''),
+                    address: c.address ?? '',
+                    totalOrders,
+                    totalSpend,
+                    segment: computedSegment,
+                    membershipTier: resolvedTier,
+                    membershipStatus: c.membership_status || c.membershipStatus || 'active',
+                    billingCycle: c.billing_cycle || c.billingCycle || 'monthly',
+                    autoRenew: Boolean(c.auto_renew ?? c.autoRenew ?? true),
+                    intakeNotes: c.intake_notes || c.intakeNotes || '',
                     riskEvaluation: c.risk_evaluation || c.riskEvaluation || 'LOW_RISK_LEGITIMATE',
                     status: c.account_status || c.status || 'active',
-                    lastActive: c.last_active || c.lastActive || 'Recently',
-                    createdAt: c.created_at || c.createdAt || '2026-01-01',
-                  }))
-                : [],
-            });
+                    lastActive: c.last_active || c.lastActive || '',
+                    createdAt: c.created_at || c.createdAt || '',
+                  };
+                }),
+              }));
+            }
           } catch {
-            set({ customers: [] });
+            failed('customers');
           }
 
           // 6. Fetch Admin Users (strictly from Database)
           try {
+            const before = get().admins;
             const adminsList = await listAdminUsers();
-            if (Array.isArray(adminsList) && adminsList.length > 0) {
-              const mapped = adminsList.map((a) => {
+            if (Array.isArray(adminsList) && before === get().admins) {
+              const mapped = adminsList.map((a, idx) => {
                 const adminName = a.full_name || a.name || 'Staff User';
-                const defaultEmail = `${adminName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}@cyberhub.com`;
+                const rawCode = a.staff_code || a.code;
+                const adminCode = rawCode
+                  ? String(rawCode).replace(/^ADM-/i, 'A-')
+                  : `A-${String(idx + 1).padStart(3, '0')}`;
+
                 return {
                   id: a.id,
+                  code: adminCode,
                   name: adminName,
-                  email: (a.email && a.email.endsWith('@cyberhub.com')) ? a.email : (a.email || defaultEmail),
-                  password: a.password || generateGoogleStrongPassword(),
+                  email: a.email || '',
                   role: a.role || 'admin',
                   branchId: a.branch_id || a.branchId,
-                  branchName: a.branch_name || a.branchName || 'Kuala Lumpur Central HQ',
+                  branchName: a.branch_name || a.branchName || 'All branches',
                   status: a.account_status || a.status || 'active',
-                  mfa: (a.mfa_enabled || a.role === 'super_admin') ? 'AAL2 (Enforced)' : 'AAL1 (Standard)',
-                  mfaEnabled: Boolean(a.mfa_enabled || a.role === 'super_admin' || a.mfaEnabled),
-                  lastLogin: (a.last_login_at || a.lastLogin || '').slice(0, 16).replace('T', ' ') || '2026-11-19 10:00',
-                  createdAt: (a.created_at || a.createdAt || '').slice(0, 10) || '2026-11-01',
+                  mfa: a.mfa_enabled ? 'AAL2 (Enforced)' : 'AAL1 (Standard)',
+                  mfaEnabled: Boolean(a.mfa_enabled ?? a.mfaEnabled),
+                  lastLogin: (a.last_login_at || a.lastLogin || '').slice(0, 16).replace('T', ' ') || '',
+                  createdAt: (a.created_at || a.createdAt || '').slice(0, 10) || '',
                 };
               });
 
-              // Check if currently authenticated session is a staff/superadmin and ensure included
-              try {
-                const authState = useAuthStore?.getState ? useAuthStore.getState() : null;
-                const p = authState?.profile;
-                const u = authState?.user;
-                if (p && (p.is_super_admin || p.is_staff || p.roles?.includes('super_admin') || p.roles?.includes('admin'))) {
-                  const uid = p.id || u?.id;
-                  const myEmail = p.email || u?.email;
-                  const already = mapped.some((x) => x.id === uid || (myEmail && x.email?.toLowerCase() === myEmail.toLowerCase()));
-                  if (!already) {
-                    mapped.unshift({
-                      id: uid || 'usr-current',
-                      name: p.full_name || u?.user_metadata?.full_name || 'Super Admin',
-                      email: myEmail || 'admin@cyberhub.com',
-                      password: generateGoogleStrongPassword(),
-                      role: p.roles?.[0] || (p.is_super_admin ? 'super_admin' : 'admin'),
-                      branchId: '00000000-0000-0000-0000-000000000101',
-                      branchName: 'Kuala Lumpur Central HQ',
-                      status: 'active',
-                      mfa: 'AAL2 (Enforced)',
-                      mfaEnabled: true,
-                      lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' '),
-                      createdAt: '2026-11-01',
-                    });
-                  }
-                }
-              } catch {
-                // ignore
-              }
-
-              set({ admins: mapped });
+              commit({ admins: mapped });
             }
           } catch (err) {
-            console.warn('Could not sync admin users from DB:', err);
+            failed('admins');
           }
 
           // 7. Fetch Audit Logs (strictly from Database)
           try {
             const logs = await listAuditLogs({ limit: 50 });
-            set({
-              auditLogs: Array.isArray(logs)
-                ? logs.map((l) => ({
-                    id: l.id,
-                    time: (l.created_at || l.time || '').slice(0, 19).replace('T', ' '),
-                    action: l.event_type || l.action || 'action',
-                    actionLabel: (l.event_type || l.action || '').replace(/[._]/g, ' ').toUpperCase(),
-                    actorName: l.actor_name || l.actorName || (l.actor_role === 'super_admin' ? 'Super Admin' : 'Admin'),
-                    actorRole: l.actor_role || l.actorRole || 'admin',
-                    target: l.target || 'System',
-                    details: l.description || l.details ? (typeof l.details === 'object' ? JSON.stringify(l.details) : String(l.details)) : 'Action executed',
-                    status: l.status || 'applied',
-                    reversible: l.reversible !== undefined ? l.reversible : true,
-                    revertData: l.details || l.revertData || null,
-                    revertedAt: l.reverted_at || l.revertedAt || null,
-                    revertedBy: l.reverted_by || l.revertedBy || null,
-                  }))
-                : [],
-            });
+            if (Array.isArray(logs)) {
+              const revertedIds = new Set(
+                logs.map((l) => l.details?.reverted_log_id).filter(Boolean)
+              );
+              const mappedServer = logs.map((l) => {
+                const evt = l.event_type || l.action || 'action';
+                const isUndo = evt.endsWith('.undo') || evt === 'audit.undo';
+                const isReverted = revertedIds.has(l.id) || l.status === 'undone';
+                return {
+                  id: l.id,
+                  time: (l.created_at || l.time || '').slice(0, 19).replace('T', ' '),
+                  action: evt,
+                  actionLabel: evt.replace(/[._]/g, ' ').toUpperCase(),
+                  actorName: l.actor_name || l.actorName || l.details?.actor_name || l.actor_id || 'System',
+                  actorRole: l.actor_role || l.details?.actor_role || (l.actor_id ? 'unreported' : 'system'),
+                  actorId: l.actor_id,
+                  target: l.target || l.details?.target || '',
+                  details: l.description || (typeof l.details === 'object' ? (l.details?.details || JSON.stringify(l.details)) : l.details) || '',
+                  status: isReverted ? 'undone' : (l.status || 'applied'),
+                  reversible: !isUndo && !isReverted && Boolean(l.details?.reversible ?? l.details?.revert_data ?? l.details?.copilot_change_id),
+                  revertData: l.details?.revert_data || l.details || l.revertData || null,
+                  revertedAt: l.reverted_at || l.revertedAt || null,
+                  revertedBy: l.reverted_by || l.revertedBy || null,
+                };
+              });
+              commit((state) => {
+                const existing = state.auditLogs || [];
+                if (mappedServer.length === 0 && existing.length > 0) {
+                  return { auditLogs: existing };
+                }
+                const serverIds = new Set(mappedServer.map((item) => item.id));
+                const serverKeys = new Set(mappedServer.map((item) => `${item.action}|${item.target}`));
+                const localUnsynced = existing.filter(
+                  (item) =>
+                    !serverIds.has(item.id) &&
+                    (String(item.id || '').startsWith('log-') || !serverKeys.has(`${item.action}|${item.target}`))
+                );
+                return { auditLogs: [...localUnsynced, ...mappedServer] };
+              });
+            }
           } catch {
-            set({ auditLogs: [] });
+            failed('auditLogs');
           }
         } catch (err) {
           console.warn('Dashboard data fetch sync notice:', err);
+        } finally {
+          commit({ loadErrors: errors });
         }
       },
 
@@ -468,34 +445,39 @@ export const useDashboardStore = create(
         set((state) => ({ userProfile: { ...state.userProfile, ...updates } })),
 
       updateGlobalPricing: async (newRates) => {
-        const prev = get().globalPricing || {};
-        const log = createAuditEntry(
-          'global_settings.pricing_update',
-          'Global Pricing Matrix',
-          `Updated pricing rates: ${Object.entries(newRates).map(([k, v]) => `${k}=${v}`).join(', ')}`,
-          { type: 'globalPricing', key: newRates.diagnosticFee !== undefined ? 'diagnosticFee' : 'laborRate', previousValue: prev.diagnosticFee }
-        );
-        set((state) => ({
-          globalPricing: { ...state.globalPricing, ...newRates },
-          auditLogs: [log, ...(state.auditLogs || [])],
-        }));
-        try {
-          const payload = {};
-          if (newRates.diagnosticFee !== undefined) payload.diagnostic_fee = Number(newRates.diagnosticFee);
-          if (newRates.laborRate !== undefined) payload.standard_labor_rate = Number(newRates.laborRate);
-          if (newRates.emergencyMultiplier !== undefined) payload.emergency_multiplier = Number(newRates.emergencyMultiplier);
-          if (Object.keys(payload).length > 0) {
-            await apiUpdateGlobalPricing(payload);
-            recordAuditEvent('global_settings.pricing_update', { target: log.target, details: log.details });
-            await get().fetchSupabaseData();
-          }
-        } catch (e) {
-          console.warn('API global pricing update notice:', e);
-        }
+        const write = pricingWrite.then(async () => {
+          const prev = get().globalPricing || {};
+          const merged = { ...prev, ...newRates };
+          await apiUpdateGlobalPricing({
+            diagnostic_fee: Number(merged.diagnosticFee),
+            standard_labor_rate: Number(merged.laborRate),
+            emergency_multiplier: Number(merged.emergencyMultiplier),
+          });
+          const log = createAuditEntry(
+            'global_settings.pricing_update',
+            'Global Pricing Matrix',
+            `Updated pricing rates: ${Object.entries(newRates).map(([k, v]) => `${k}=${v}`).join(', ')}`,
+            { type: 'globalPricing', key: newRates.diagnosticFee !== undefined ? 'diagnosticFee' : 'laborRate', previousValue: prev.diagnosticFee }
+          );
+          set((state) => ({
+            globalPricing: { ...state.globalPricing, ...newRates },
+            auditLogs: [log, ...(state.auditLogs || [])],
+          }));
+          emitAudit(log);
+        });
+        pricingWrite = write.catch(() => {});
+        return write;
       },
 
       updateSparePart: async (sku, updates) => {
         const existing = (get().spareParts || []).find((p) => p.sku.toUpperCase() === sku.toUpperCase());
+        await apiUpdateSparePart(sku, {
+          name: updates.name,
+          category: updates.category,
+          supplier_cost: updates.cost ?? updates.supplier_cost,
+          markup_percentage: updates.markup ?? updates.markup_percentage,
+          is_active: updates.active ?? updates.is_active,
+        });
         const log = createAuditEntry(
           'spare_parts.markup_update',
           `${existing?.name || sku} (${sku})`,
@@ -505,34 +487,18 @@ export const useDashboardStore = create(
         set((state) => ({
           spareParts: state.spareParts.map((part) => {
             if (part.sku.toUpperCase() === sku.toUpperCase()) {
-              const updated = { ...part, ...updates };
-              const cost = updated.cost !== undefined ? Number(updated.cost) : (updated.supplier_cost !== undefined ? Number(updated.supplier_cost) : 0);
-              const markup = updated.markup !== undefined ? Number(updated.markup) : (updated.markup_percentage !== undefined ? Number(updated.markup_percentage) : 0);
-              updated.cost = cost;
-              updated.supplier_cost = cost;
-              updated.markup = markup;
-              updated.markup_percentage = markup;
-              updated.finalPrice = cost * (1 + markup / 100);
-              updated.final_price = updated.finalPrice;
-              return updated;
+              const cost = Number(updates.cost ?? updates.supplier_cost ?? part.cost ?? 0);
+              const markup = Number(updates.markup ?? updates.markup_percentage ?? part.markup ?? 0);
+              const active = updates.active ?? updates.is_active ?? part.active;
+              const finalPrice = cost * (1 + markup / 100);
+              return { ...part, ...updates, cost, markup, active, finalPrice,
+                supplier_cost: cost, markup_percentage: markup, is_active: active, final_price: finalPrice };
             }
             return part;
           }),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {};
-          if (updates.name !== undefined) payload.name = updates.name;
-          if (updates.category !== undefined) payload.category = updates.category;
-          if (updates.cost !== undefined) payload.supplier_cost = Number(updates.cost);
-          if (updates.markup !== undefined) payload.markup_percentage = Number(updates.markup);
-          if (updates.active !== undefined) payload.is_active = updates.active;
-          await apiUpdateSparePart(sku, payload);
-          recordAuditEvent('spare_parts.markup_update', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API spare part update notice:', e);
-        }
+        emitAudit(log);
       },
 
       addSparePart: async (newPart) => {
@@ -540,6 +506,15 @@ export const useDashboardStore = create(
         const markup = Number(newPart.markup || 0);
         const finalPrice = cost * (1 + markup / 100);
         const prepared = { ...newPart, cost, markup, finalPrice };
+        const saved = await apiCreateSparePart({
+          sku: prepared.sku,
+          name: prepared.name,
+          category: prepared.category,
+          supplier_cost: cost,
+          markup_percentage: markup,
+          is_active: prepared.active ?? true,
+        });
+        prepared.sku = saved.sku;
         const log = createAuditEntry(
           'spare_parts.create',
           `${prepared.name} (${prepared.sku})`,
@@ -550,21 +525,7 @@ export const useDashboardStore = create(
           spareParts: [prepared, ...state.spareParts],
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {
-            sku: prepared.sku,
-            name: prepared.name,
-            category: prepared.category || 'General',
-            supplier_cost: cost,
-            markup_percentage: markup,
-            is_active: prepared.active ?? true,
-          };
-          await apiCreateSparePart(payload);
-          recordAuditEvent('spare_parts.create', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API insert spare part notice:', e);
-        }
+        emitAudit(log);
       },
 
       setSpareParts: (spareParts) => set({ spareParts }),
@@ -576,24 +537,31 @@ export const useDashboardStore = create(
               (ex) => (ex.code || '').toUpperCase() === (code || '').toUpperCase()
             );
             const { certs: safeCerts, certifications: safeCertArray } = normalizeCerts(
-              t.certifications || existing?.certifications,
-              t.certs || existing?.certs
+              t.certifications,
+              t.certs ?? (t.certifications === undefined ? existing?.certs : '')
             );
             return {
-              ...t,
-              code: code || t.code,
-              password: t.password || existing?.password || generateGoogleStrongPassword(),
-              email: (t.email || existing?.email || `${(code || 't-000').toLowerCase()}@cyberhub.com`).toLowerCase(),
-              phoneNumber: String(t.phoneNumber || t.phone_number || existing?.phoneNumber || '+60123456789').replace(/\s+/g, ''),
-              certs: safeCerts || 'EPA Universal 608 Certified',
+              ...withoutPassword(t),
+              code,
+              name: t.name || t.full_name || code,
+              full_name: t.full_name || t.name || code,
+              avatar_url: t.avatar_url || t.avatar || '/logo1.png',
+              status: (t.status || t.availability_status || 'AVAILABLE').toUpperCase(),
+              phone: formatUnifiedPhone(t.phone || t.phoneNumber || t.phone_number),
+              email: (t.email || existing?.email || '').toLowerCase(),
+              phoneNumber: String(t.phoneNumber || t.phone_number || existing?.phoneNumber || '').replace(/[\s-]+/g, ''),
+              certs: safeCerts,
               certifications: safeCertArray,
             };
           }),
         })),
 
       addOrder: async (newOrder) => {
-        const orderId = newOrder.id || `ORD-${Date.now().toString().slice(-4)}`;
-        const prepared = { ...newOrder, id: orderId };
+        const prepared = { ...newOrder };
+        const result = await apiCreateOrder({ booking_number: newOrder.id || undefined, ...orderPayload(prepared) });
+        prepared.raw_id = result.data.raw_id || result.data.id;
+        const orderId = result.data.booking_number?.replace(/^CH-/, 'ORD-') || result.data.id;
+        prepared.id = orderId;
         const log = createAuditEntry(
           'order.create',
           `Order ${orderId}`,
@@ -604,94 +572,89 @@ export const useDashboardStore = create(
           orders: [prepared, ...state.orders],
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {
-            booking_number: orderId,
-            appliance: prepared.appliance || 'Diagnostic Request',
-            issue: prepared.issue || 'Service Order',
-            urgency: (prepared.urgency || 'NORMAL').toUpperCase(),
-            status: (prepared.status || 'PENDING').toUpperCase(),
-          };
-          await apiCreateOrder(payload);
-          recordAuditEvent('order.create', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API insert order notice:', e);
-        }
+        emitAudit(log);
       },
 
       addTechnician: async (newTech) => {
         const defaultAvatar = '/logo1.png';
-        const techCode = (newTech.code || `T-${String((get().technicians?.length || 8) + 1).padStart(3, '0')}`).trim().toUpperCase();
+        const usedNums = new Set(
+          (get().technicians || [])
+            .map((t) => {
+              const m = String(t.code || t.employee_code || '').match(/(\d+)/);
+              return m ? parseInt(m[1], 10) : null;
+            })
+            .filter((n) => n !== null && n > 0)
+        );
+        let nextN = 1;
+        while (usedNums.has(nextN)) nextN += 1;
+        const techCode = (newTech.code || `T-${String(nextN).padStart(3, '0')}`).trim().toUpperCase();
         const techEmail = (newTech.email?.trim() || `${techCode.toLowerCase()}@cyberhub.com`).toLowerCase();
         const techPassword = newTech.password?.trim() || generateGoogleStrongPassword();
-        const techPhone = String(newTech.phoneNumber || newTech.phone_number || '+60123456789').replace(/\s+/g, '');
+        const rawPhone = String(newTech.phoneNumber || newTech.phone_number || '');
+        const unspacedPhone = rawPhone.replace(/[\s-]+/g, '');
+        const techPhone = formatUnifiedPhone(rawPhone);
         const { certs: safeCerts, certifications: safeCertArray } = normalizeCerts(newTech.certifications, newTech.certs);
         const prepared = {
-          ...newTech,
+          ...withoutPassword(newTech),
+          name: (newTech.full_name || newTech.name || '').trim(),
+          full_name: (newTech.full_name || newTech.name || '').trim(),
           code: techCode,
           email: techEmail,
-          password: techPassword,
-          phoneNumber: techPhone,
-          avatar: newTech.avatar || defaultAvatar,
-          certs: safeCerts || 'EPA Universal 608 Certified',
+          phoneNumber: unspacedPhone,
+          phone: techPhone,
+          avatar: newTech.avatar_url || newTech.avatar || defaultAvatar,
+          certs: safeCerts,
           certifications: safeCertArray,
         };
+        const result = await apiCreateTechnician({
+          code: techCode, name: prepared.name, full_name: prepared.name, email: techEmail,
+          password: techPassword, specialty: prepared.specialty, zone: prepared.zone,
+          phoneNumber: techPhone, phone: techPhone, certs: prepared.certs, bio: prepared.bio,
+          customerComment: prepared.customerComment, customerCommentAuthor: prepared.customerCommentAuthor,
+          customerCommentRating: prepared.customerCommentRating, rating: prepared.rating,
+          completedJobs: prepared.completedJobs, status: prepared.status, avatar: prepared.avatar,
+          planTiersServed: prepared.planTiersServed,
+          skillGrade: prepared.skillGrade,
+          applianceCategoriesCertified: prepared.applianceCategoriesCertified,
+          gasElectricalClearance: prepared.gasElectricalClearance,
+          preventiveMaintenanceQualified: prepared.preventiveMaintenanceQualified,
+          afterHoursOnCall: prepared.afterHoursOnCall,
+          onCallRosterSlot: prepared.onCallRosterSlot,
+          maxConcurrentJobs: prepared.maxConcurrentJobs,
+          serviceRadiusKm: prepared.serviceRadiusKm,
+          vehicleVanStock: prepared.vehicleVanStock,
+          idBackgroundStatus: prepared.idBackgroundStatus,
+          languagesSpoken: prepared.languagesSpoken,
+          employmentType: prepared.employmentType,
+        });
+        prepared.id = result.data.id;
+        prepared.code = result.data.employee_code || techCode;
+        prepared.user_id = result.data.user_id;
         const log = createAuditEntry(
           'technician.create',
           `${prepared.name} (${techCode})`,
-          `Registered technician ${prepared.name} (${techCode}) in ${prepared.zone || 'Klang Valley'}`,
+          `Registered technician ${prepared.name} (${techCode}) in ${prepared.zone || ''}`,
           { type: 'technicianCreate', techCode }
         );
         set((state) => ({
           technicians: [prepared, ...state.technicians],
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {
-            code: techCode,
-            name: prepared.name || `Technician ${techCode}`,
-            specialty: prepared.specialty || 'HVAC Specialist',
-            zone: prepared.zone || 'Klang Valley',
-            phoneNumber: techPhone,
-            customerComment: prepared.customerComment || prepared.customer_comment || '',
-            customerCommentAuthor: prepared.customerCommentAuthor || 'Verified Customer',
-            customerCommentRating: Number(prepared.customerCommentRating || 5.0),
-            certs: prepared.certs || 'EPA Universal 608 Certified',
-            avatar: prepared.avatar || defaultAvatar,
-            rating: Number(prepared.rating || 5.0),
-            completedJobs: Number(prepared.completedJobs || 0),
-            status: (prepared.status || 'AVAILABLE').toUpperCase(),
-          };
-          await apiCreateTechnician(payload);
-          recordAuditEvent('technician.create', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API insert technician notice:', e);
-        }
+        emitAudit(log);
       },
 
       dispatchTechnician: async (orderId, techCode) => {
-        set((state) => {
-          const tech = state.technicians.find((t) => t.code.toUpperCase() === techCode.toUpperCase());
-          const techLabel = tech ? `${tech.code} (${tech.name.split(' ')[0].toLowerCase()})` : techCode;
-          return {
-            orders: state.orders.map((ord) =>
-              ord.id.toUpperCase() === orderId.toUpperCase()
-                ? { ...ord, status: 'DISPATCHED', assignedTech: techLabel }
-                : ord
-            ),
-            technicians: state.technicians.map((t) =>
-              t.code.toUpperCase() === techCode.toUpperCase() ? { ...t, status: 'ON_JOB' } : t
-            ),
-          };
-        });
-        try {
-          await assignDispatch(orderId, techCode);
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API dispatch technician notice:', e);
-        }
+        const order = get().orders.find((item) => item.id === orderId);
+        await assignDispatch(order?.raw_id || orderId, techCode);
+        const log = createAuditEntry(
+          'order.dispatch',
+          `Order ${orderId} -> ${techCode}`,
+          `Dispatched technician ${techCode} to order ${orderId}`,
+          order ? { type: 'orderUpdate', orderId, previousData: { ...order } } : null
+        );
+        set((state) => ({ auditLogs: [log, ...(state.auditLogs || [])] }));
+        emitAudit(log);
+        await get().fetchSupabaseData();
       },
 
       addDiagnosticLog: async (log) => {
@@ -701,6 +664,7 @@ export const useDashboardStore = create(
 
       deleteOrder: async (id) => {
         const existing = (get().orders || []).find((o) => o.id === id);
+        await apiDeleteOrder(existing?.raw_id || id);
         const log = createAuditEntry(
           'order.delete',
           `Order ${id}`,
@@ -711,17 +675,12 @@ export const useDashboardStore = create(
           orders: state.orders.filter((o) => o.id !== id),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await apiDeleteOrder(id);
-          recordAuditEvent('order.delete', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API delete order notice:', e);
-        }
+        emitAudit(log);
       },
 
       updateOrder: async (id, updates) => {
         const existing = (get().orders || []).find((o) => o.id === id);
+        await apiUpdateOrder(existing?.raw_id || id, orderPayload(updates));
         const log = createAuditEntry(
           'order.update',
           `Order ${id}`,
@@ -732,48 +691,41 @@ export const useDashboardStore = create(
           orders: state.orders.map((o) => (o.id === id ? { ...o, ...updates } : o)),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {};
-          if (updates.issue) payload.issue = updates.issue;
-          if (updates.status) payload.status = updates.status.toUpperCase();
-          if (updates.urgency) payload.urgency = updates.urgency.toUpperCase();
-          if (Object.keys(payload).length > 0) {
-            await apiUpdateOrder(id, payload);
-          }
-          recordAuditEvent('order.update', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API update order notice:', e);
-        }
+        emitAudit(log);
       },
 
       deleteTechnician: async (code) => {
-        const existing = (get().technicians || []).find((t) => t.code === code);
+        const cleanCode = (code || '').trim().toUpperCase();
+        const existing = (get().technicians || []).find((t) => (t.code || '').toUpperCase() === cleanCode);
+        await apiDeleteTechnician(code);
         const log = createAuditEntry(
           'technician.delete',
-          `${existing?.name || code} (${code})`,
+          `${existing?.name || code} (${cleanCode})`,
           `Removed technician ${existing?.name || code} from roster`,
           existing ? { type: 'technicianDelete', previousData: { ...existing } } : null
         );
         set((state) => ({
-          technicians: state.technicians.filter((t) => t.code !== code),
+          technicians: state.technicians.filter((t) => (t.code || '').toUpperCase() !== cleanCode),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await apiDeleteTechnician(code);
-          recordAuditEvent('technician.delete', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API delete technician notice:', e);
-        }
+        emitAudit(log);
       },
 
       updateTechnician: async (code, updates) => {
-        const existing = (get().technicians || []).find((t) => t.code === code);
+        const cleanCode = (code || '').trim().toUpperCase();
+        const existing = (get().technicians || []).find((t) => (t.code || '').toUpperCase() === cleanCode);
         const cleanUpdates = { ...updates };
-        if (cleanUpdates.phoneNumber || cleanUpdates.phone_number) {
-          const rawP = cleanUpdates.phoneNumber || cleanUpdates.phone_number;
-          cleanUpdates.phoneNumber = String(rawP).replace(/\s+/g, '');
+        if (cleanUpdates.phoneNumber || cleanUpdates.phone_number || cleanUpdates.phone) {
+          const rawP = cleanUpdates.phoneNumber || cleanUpdates.phone_number || cleanUpdates.phone;
+          const unspacedP = String(rawP).replace(/[\s-]+/g, '');
+          const formattedP = formatUnifiedPhone(rawP);
+          cleanUpdates.phoneNumber = unspacedP;
+          cleanUpdates.phone = formattedP;
+        }
+        if (cleanUpdates.name || cleanUpdates.full_name) {
+          const tName = (cleanUpdates.full_name || cleanUpdates.name).trim();
+          cleanUpdates.name = tName;
+          cleanUpdates.full_name = tName;
         }
         if (cleanUpdates.certifications !== undefined || cleanUpdates.certs !== undefined) {
           const { certs: safeCerts, certifications: safeCertArray } = normalizeCerts(
@@ -783,44 +735,44 @@ export const useDashboardStore = create(
           cleanUpdates.certs = safeCerts;
           cleanUpdates.certifications = safeCertArray;
         }
+        await apiUpdateTechnician(code, {
+          name: cleanUpdates.name, full_name: cleanUpdates.full_name, email: cleanUpdates.email,
+          password: cleanUpdates.password, specialty: cleanUpdates.specialty, zone: cleanUpdates.zone,
+          phoneNumber: cleanUpdates.phoneNumber, phone: cleanUpdates.phone, bio: cleanUpdates.bio,
+          avatar: cleanUpdates.avatar_url ?? cleanUpdates.avatar, certs: cleanUpdates.certs,
+          status: cleanUpdates.status, rating: cleanUpdates.rating, completedJobs: cleanUpdates.completedJobs,
+          customerComment: cleanUpdates.customerComment, customerCommentAuthor: cleanUpdates.customerCommentAuthor,
+          customerCommentRating: cleanUpdates.customerCommentRating,
+          planTiersServed: cleanUpdates.planTiersServed,
+          skillGrade: cleanUpdates.skillGrade,
+          applianceCategoriesCertified: cleanUpdates.applianceCategoriesCertified,
+          gasElectricalClearance: cleanUpdates.gasElectricalClearance,
+          preventiveMaintenanceQualified: cleanUpdates.preventiveMaintenanceQualified,
+          afterHoursOnCall: cleanUpdates.afterHoursOnCall,
+          onCallRosterSlot: cleanUpdates.onCallRosterSlot,
+          maxConcurrentJobs: cleanUpdates.maxConcurrentJobs,
+          serviceRadiusKm: cleanUpdates.serviceRadiusKm,
+          vehicleVanStock: cleanUpdates.vehicleVanStock,
+          idBackgroundStatus: cleanUpdates.idBackgroundStatus,
+          languagesSpoken: cleanUpdates.languagesSpoken,
+          employmentType: cleanUpdates.employmentType,
+        });
         const log = createAuditEntry(
           'technician.update',
-          `${cleanUpdates.name || existing?.name || code} (${code})`,
+          `${cleanUpdates.name || existing?.name || code} (${cleanCode})`,
           `Updated technician details: ${Object.keys(cleanUpdates).join(', ')}`,
-          existing ? { type: 'technicianUpdate', techCode: code, previousData: { ...existing } } : null
+          existing ? { type: 'technicianUpdate', techCode: cleanCode, previousData: { ...existing } } : null
         );
         set((state) => ({
-          technicians: state.technicians.map((t) => (t.code === code ? { ...t, ...cleanUpdates } : t)),
+          technicians: state.technicians.map((t) => ((t.code || '').toUpperCase() === cleanCode ? withoutPassword({ ...t, ...cleanUpdates }) : t)),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          const payload = {};
-          if (cleanUpdates.name) payload.name = cleanUpdates.name;
-          if (cleanUpdates.specialty) payload.specialty = cleanUpdates.specialty;
-          if (cleanUpdates.zone) payload.zone = cleanUpdates.zone;
-          if (cleanUpdates.phoneNumber) payload.phoneNumber = cleanUpdates.phoneNumber;
-          if (cleanUpdates.password) payload.password = cleanUpdates.password;
-          if (cleanUpdates.email) payload.email = cleanUpdates.email;
-          if (cleanUpdates.customerComment || cleanUpdates.customer_comment) payload.customerComment = cleanUpdates.customerComment || cleanUpdates.customer_comment;
-          if (cleanUpdates.customerCommentAuthor || cleanUpdates.customer_comment_author) payload.customerCommentAuthor = cleanUpdates.customerCommentAuthor || cleanUpdates.customer_comment_author;
-          if (cleanUpdates.customerCommentRating || cleanUpdates.customer_comment_rating) payload.customerCommentRating = Number(cleanUpdates.customerCommentRating || cleanUpdates.customer_comment_rating);
-          if (cleanUpdates.certs) payload.certs = cleanUpdates.certs;
-          if (cleanUpdates.avatar) payload.avatar = cleanUpdates.avatar;
-          if (cleanUpdates.rating !== undefined) payload.rating = cleanUpdates.rating;
-          if (cleanUpdates.completedJobs !== undefined) payload.completedJobs = cleanUpdates.completedJobs;
-          if (cleanUpdates.status) payload.status = cleanUpdates.status.toUpperCase();
-          if (Object.keys(payload).length > 0) {
-            await apiUpdateTechnician(code, payload);
-          }
-          recordAuditEvent('technician.update', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API update technician notice:', e);
-        }
+        emitAudit(log);
       },
 
       deleteSparePart: async (sku) => {
         const existing = (get().spareParts || []).find((p) => p.sku === sku);
+        await apiDeleteSparePart(sku);
         const log = createAuditEntry(
           'spare_parts.delete',
           `${existing?.name || sku} (${sku})`,
@@ -831,13 +783,7 @@ export const useDashboardStore = create(
           spareParts: state.spareParts.filter((p) => p.sku !== sku),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await apiDeleteSparePart(sku);
-          recordAuditEvent('spare_parts.delete', { target: log.target, details: log.details });
-          await get().fetchSupabaseData();
-        } catch (e) {
-          console.warn('API delete spare part notice:', e);
-        }
+        emitAudit(log);
       },
 
       deleteDiagnosticLog: async (id) => {
@@ -854,14 +800,13 @@ export const useDashboardStore = create(
 
       // Customers Management Actions
       addCustomer: async (customer) => {
+        const customerPhone = formatUnifiedPhone(customer.phone || customer.phone_number || '');
         const newRecord = {
-          id: customer.id || `CUST-${1000 + (get().customers?.length || 0) + 1}`,
           name: customer.name || customer.full_name || 'Valued Customer',
           email: customer.email || '',
-          password: customer.password || generateGoogleStrongPassword(),
-          phone: customer.phone || '+60 12-345 6789',
-          city: customer.city || 'Klang Valley',
-          address: customer.address || 'Klang Valley, Malaysia',
+          phone: customerPhone,
+          city: customer.city || '',
+          address: customer.address ?? '',
           totalOrders: Number(customer.totalOrders || 0),
           totalSpend: Number(customer.totalSpend || 0.0),
           segment: customer.segment || 'STANDARD',
@@ -870,6 +815,14 @@ export const useDashboardStore = create(
           lastActive: 'Just now',
           createdAt: new Date().toISOString().slice(0, 10),
         };
+        const result = await apiCreateCustomer({
+          full_name: newRecord.name, email: newRecord.email, password: customer.password || generateGoogleStrongPassword(),
+          phone: newRecord.phone, city: newRecord.city, address: newRecord.address,
+          value_segment: newRecord.segment, risk_evaluation: newRecord.riskEvaluation,
+          account_status: newRecord.status,
+        });
+        newRecord.id = result.customer.id;
+        newRecord.raw_id = result.customer.raw_id || result.customer.user_id;
         const log = createAuditEntry(
           'customer.create',
           `${newRecord.name} (${newRecord.id})`,
@@ -880,53 +833,39 @@ export const useDashboardStore = create(
           customers: [newRecord, ...(state.customers || [])],
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await apiCreateCustomer({
-            full_name: newRecord.name,
-            email: newRecord.email,
-            phone: newRecord.phone,
-            city: newRecord.city,
-            address: newRecord.address,
-            account_status: newRecord.status,
-          });
-          recordAuditEvent('customer.create', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API create customer notice:', e);
-        }
+        emitAudit(log);
       },
 
       updateCustomer: async (id, updates) => {
         const existing = (get().customers || []).find((c) => c.id === id);
+        const cleanUpdates = { ...updates };
+        if (cleanUpdates.phone || cleanUpdates.phoneNumber || cleanUpdates.phone_number) {
+          cleanUpdates.phone = formatUnifiedPhone(cleanUpdates.phone || cleanUpdates.phoneNumber || cleanUpdates.phone_number);
+        }
+        await apiUpdateCustomer(id, {
+          full_name: cleanUpdates.name, email: cleanUpdates.email, password: cleanUpdates.password,
+          phone: cleanUpdates.phone, city: cleanUpdates.city, address: cleanUpdates.address,
+          value_segment: cleanUpdates.segment, risk_evaluation: cleanUpdates.riskEvaluation,
+          account_status: cleanUpdates.status,
+        });
         const log = createAuditEntry(
           'customer.update',
-          `${updates.name || existing?.name || id} (${id})`,
-          `Updated customer details: ${Object.keys(updates).join(', ')}`,
+          `${cleanUpdates.name || existing?.name || id} (${id})`,
+          `Updated customer details: ${Object.keys(cleanUpdates).join(', ')}`,
           existing ? { type: 'customerUpdate', customerId: id, previousData: { ...existing } } : null
         );
         set((state) => ({
           customers: (state.customers || []).map((c) =>
-            c.id === id ? { ...c, ...updates, password: updates.password || c.password } : c
+            c.id === id ? withoutPassword({ ...c, ...cleanUpdates }) : c
           ),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await apiUpdateCustomer(id, {
-            full_name: updates.name,
-            email: updates.email,
-            phone: updates.phone,
-            city: updates.city,
-            address: updates.address,
-            account_status: updates.status,
-            risk_evaluation: updates.riskEvaluation,
-          });
-          recordAuditEvent('customer.update', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API update customer notice:', e);
-        }
+        emitAudit(log);
       },
 
-      deleteCustomer: (id) => {
+      deleteCustomer: async (id) => {
         const existing = (get().customers || []).find((c) => c.id === id);
+        await apiDeleteCustomer(id);
         const log = createAuditEntry(
           'customer.delete',
           `${existing?.name || id} (${id})`,
@@ -937,11 +876,7 @@ export const useDashboardStore = create(
           customers: (state.customers || []).filter((c) => c.id !== id),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          recordAuditEvent('customer.delete', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API delete customer notice:', e);
-        }
+        emitAudit(log);
       },
 
       // Admins Management Actions
@@ -954,8 +889,7 @@ export const useDashboardStore = create(
             (admin.name && a.name?.toLowerCase() === admin.name.toLowerCase())
         );
         if (existing) {
-          console.warn('Admin already exists, preventing duplicate creation:', admin.email || admin.name);
-          return existing;
+          throw new Error('An account already exists for this staff member.');
         }
 
         const adminName = (admin.name || admin.full_name || 'Staff User').trim();
@@ -964,10 +898,8 @@ export const useDashboardStore = create(
           `${adminName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}@cyberhub.com`;
 
         const newAdmin = {
-          id: admin.id || `usr-admin-${Date.now().toString().slice(-4)}`,
           name: adminName,
           email: cleanEmail,
-          password: admin.password || generateGoogleStrongPassword(),
           role: admin.role || 'admin',
           branchId: admin.branchId || null,
           branchName: admin.branchName || 'Central Branch',
@@ -977,6 +909,11 @@ export const useDashboardStore = create(
           lastLogin: 'Never',
           createdAt: new Date().toISOString().slice(0, 10),
         };
+        const result = await inviteStaffUser({
+          email: newAdmin.email, full_name: newAdmin.name, role: newAdmin.role,
+          branch_id: newAdmin.branchId, password: admin.password || generateGoogleStrongPassword(), account_status: newAdmin.status,
+        });
+        newAdmin.id = result.user_id;
         const log = createAuditEntry(
           'admin.create',
           `${newAdmin.name} (${newAdmin.id})`,
@@ -987,16 +924,16 @@ export const useDashboardStore = create(
           admins: [newAdmin, ...(s.admins || [])],
           auditLogs: [log, ...(s.auditLogs || [])],
         }));
-        try {
-          recordAuditEvent('admin.create', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API record admin audit notice:', e);
-        }
+        emitAudit(log);
         return newAdmin;
       },
 
       updateAdmin: async (id, updates) => {
         const existing = (get().admins || []).find((a) => a.id === id);
+        await updateAdminUser(id, {
+          role: updates.role, branch_id: updates.branchId, account_status: updates.status,
+          full_name: updates.name, password: updates.password,
+        });
         const log = createAuditEntry(
           'admin.update',
           `${updates.name || existing?.name || id} (${id})`,
@@ -1005,24 +942,16 @@ export const useDashboardStore = create(
         );
         set((state) => ({
           admins: (state.admins || []).map((a) =>
-            a.id === id ? { ...a, ...updates, password: updates.password || a.password } : a
+            a.id === id ? withoutPassword({ ...a, ...updates }) : a
           ),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          await updateAdminUser(id, {
-            role: updates.role,
-            branch_id: updates.branchId,
-            account_status: updates.status,
-          });
-          recordAuditEvent('admin.update', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API update admin notice:', e);
-        }
+        emitAudit(log);
       },
 
-      deleteAdmin: (id) => {
+      deleteAdmin: async (id) => {
         const existing = (get().admins || []).find((a) => a.id === id);
+        await deleteAdminUser(id);
         const log = createAuditEntry(
           'admin.delete',
           `${existing?.name || id} (${id})`,
@@ -1033,11 +962,7 @@ export const useDashboardStore = create(
           admins: (state.admins || []).filter((a) => a.id !== id),
           auditLogs: [log, ...(state.auditLogs || [])],
         }));
-        try {
-          recordAuditEvent('admin.delete', { target: log.target, details: log.details });
-        } catch (e) {
-          console.warn('API delete admin notice:', e);
-        }
+        emitAudit(log);
       },
 
       addAuditLog: (entry) => {
@@ -1051,190 +976,119 @@ export const useDashboardStore = create(
         set((s) => ({ auditLogs: [formatted, ...(s.auditLogs || [])] }));
       },
 
-      // Audit Logs & One-Click Undo Action
+      // Audit Logs & One-Click Undo / Redo Actions
       undoLogAction: async (logId) => {
-        const state = get();
-        const targetLog = (state.auditLogs || []).find((l) => l.id === logId);
-        if (!targetLog || !targetLog.reversible || targetLog.status === 'reverted') return false;
-
-        // 1. Perform revert on associated domain store
-        const revert = targetLog.revertData;
-        if (revert) {
-          if (revert.type === 'globalPricing' && revert.key) {
-            set((s) => ({
-              globalPricing: { ...s.globalPricing, [revert.key]: revert.previousValue },
-            }));
-          } else if (revert.type === 'sparePart' && revert.sku) {
-            set((s) => ({
-              spareParts: s.spareParts.map((p) =>
-                p.sku === revert.sku
-                  ? { ...p, markup: revert.previousMarkup, finalPrice: Number(p.cost * (1 + revert.previousMarkup / 100)) }
-                  : p
-              ),
-            }));
-          } else if (revert.type === 'sparePartCreate' && revert.sku) {
-            set((s) => ({ spareParts: (s.spareParts || []).filter((p) => p.sku !== revert.sku) }));
-          } else if (revert.type === 'sparePartDelete' && revert.previousData) {
-            set((s) => ({ spareParts: [revert.previousData, ...(s.spareParts || [])] }));
-          } else if (revert.type === 'orderStatus' && revert.orderId) {
-            set((s) => ({
-              orders: s.orders.map((o) => (o.id === revert.orderId ? { ...o, status: revert.previousStatus } : o)),
-            }));
-          } else if (revert.type === 'orderCreate' && revert.orderId) {
-            set((s) => ({ orders: (s.orders || []).filter((o) => o.id !== revert.orderId) }));
-          } else if (revert.type === 'orderUpdate' && revert.orderId && revert.previousData) {
-            set((s) => ({ orders: (s.orders || []).map((o) => (o.id === revert.orderId ? { ...revert.previousData } : o)) }));
-          } else if (revert.type === 'orderDelete' && revert.previousData) {
-            set((s) => ({ orders: [revert.previousData, ...(s.orders || [])] }));
-          } else if (revert.type === 'orderDispatch' && revert.orderId) {
-            set((s) => ({
-              orders: s.orders.map((o) =>
-                o.id === revert.orderId
-                  ? { ...o, assignedTech: revert.previousTech || 'Unassigned', matchedTech: revert.previousTech || 'Unassigned' }
-                  : o
-              ),
-            }));
-          } else if (revert.type === 'adminRole' && revert.adminId) {
-            set((s) => ({
-              admins: (s.admins || []).map((a) => (a.id === revert.adminId ? { ...a, role: revert.previousRole } : a)),
-            }));
-          } else if (revert.type === 'adminCreate' && revert.adminId) {
-            set((s) => ({ admins: (s.admins || []).filter((a) => a.id !== revert.adminId) }));
-          } else if (revert.type === 'adminUpdate' && revert.adminId && revert.previousData) {
-            set((s) => ({ admins: (s.admins || []).map((a) => (a.id === revert.adminId ? { ...revert.previousData } : a)) }));
-          } else if (revert.type === 'adminDelete' && revert.previousData) {
-            set((s) => ({ admins: [revert.previousData, ...(s.admins || [])] }));
-          } else if (revert.type === 'customerStatus' && revert.customerId) {
-            set((s) => ({
-              customers: (s.customers || []).map((c) =>
-                c.id === revert.customerId ? { ...c, status: revert.previousStatus, segment: revert.previousSegment || c.segment } : c
-              ),
-            }));
-          } else if (revert.type === 'customerCreate' && revert.customerId) {
-            set((s) => ({ customers: (s.customers || []).filter((c) => c.id !== revert.customerId) }));
-          } else if (revert.type === 'customerUpdate' && revert.customerId && revert.previousData) {
-            set((s) => ({ customers: (s.customers || []).map((c) => (c.id === revert.customerId ? { ...revert.previousData } : c)) }));
-          } else if (revert.type === 'customerDelete' && revert.previousData) {
-            set((s) => ({ customers: [revert.previousData, ...(s.customers || [])] }));
-          } else if (revert.type === 'technicianCreate' && revert.techCode) {
-            set((s) => ({ technicians: (s.technicians || []).filter((t) => t.code !== revert.techCode) }));
-          } else if (revert.type === 'technicianUpdate' && revert.techCode && revert.previousData) {
-            set((s) => ({ technicians: (s.technicians || []).map((t) => (t.code === revert.techCode ? { ...revert.previousData } : t)) }));
-          } else if (revert.type === 'technicianDelete' && revert.previousData) {
-            set((s) => ({ technicians: [revert.previousData, ...(s.technicians || [])] }));
-          }
-        }
-
-        // 2. Mark the log reverted
-        let reverterName = state.userProfile?.username || 'Super Admin';
-        let reverterEmail = 'admin@cyberhub.com';
-        let reverterRole = 'super_admin';
-        let reverterId = 'usr-current';
-
-        try {
-          const authState = useAuthStore?.getState ? useAuthStore.getState() : null;
-          if (authState) {
-            const profile = authState.profile;
-            const user = authState.user;
-            if (profile?.full_name || user?.user_metadata?.full_name) {
-              reverterName = profile?.full_name || user?.user_metadata?.full_name;
-            } else if (profile?.email || user?.email) {
-              reverterName = profile?.email || user?.email;
-            }
-            if (profile?.email || user?.email) {
-              reverterEmail = profile?.email || user?.email;
-            }
-            if (profile?.roles?.[0]) {
-              reverterRole = profile?.roles[0];
-            }
-            if (user?.id || profile?.id) {
-              reverterId = user?.id || profile?.id;
+        const targetLog = (get().auditLogs || []).find((l) => l.id === logId);
+        const isLocalId = /^log-/i.test(String(logId || ''));
+        let res = null;
+        if (!isLocalId) {
+          try {
+            res = await undoAuditLogAction(logId);
+          } catch (err) {
+            const msg = String(err?.message || '').toLowerCase();
+            if (!targetLog || (!msg.includes('not found') && err?.status !== 404)) {
+              throw err;
             }
           }
-        } catch {
-          // ignore
         }
-
-        const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-        const undoneLog = {
-          ...targetLog,
-          status: 'reverted',
-          revertedAt: nowStr,
-          revertedBy: reverterName,
-          revertedByRole: reverterRole,
-          revertedByEmail: reverterEmail,
-          revertedById: reverterId,
-        };
-
-        // 3. Insert compensating log
-        const compensatingLog = {
-          id: `LOG-UNDO-${Date.now().toString().slice(-6)}`,
-          time: nowStr,
-          action: `${targetLog.action || 'action'}.revert`,
-          actionLabel: 'Reverted Action',
-          actorName: reverterName,
-          actorRole: reverterRole,
-          actorEmail: reverterEmail,
-          actorId: reverterId,
-          target: targetLog.target || 'System Record',
-          details: `Undid [${targetLog.id}] (${targetLog.action || 'action'}): reverted by ${reverterName} (${reverterRole}) - restored previous state`,
-          status: 'applied',
-          reversible: false,
-          revertData: null,
-          revertedAt: null,
-          revertedBy: null,
-          isCurrentUser: true,
-        };
-
-        set((s) => ({
-          auditLogs: [compensatingLog, ...s.auditLogs.map((l) => (l.id === logId ? undoneLog : l))],
+        // Fallback local revert when the log entry was local-only or not yet in DB
+        if (!res && targetLog?.revertData) {
+          const rd = targetLog.revertData;
+          const prev = rd.previousData || {};
+          if (rd.type === 'globalPricing' && rd.key && rd.previousValue !== undefined) {
+            await apiUpdateGlobalPricing({ [rd.key]: rd.previousValue }).catch(() => {});
+          } else if (rd.type === 'sparePart' && rd.sku && rd.previousMarkup !== undefined) {
+            await apiUpdateSparePart(rd.sku, { markup: rd.previousMarkup }).catch(() => {});
+          } else if (rd.type === 'technicianUpdate' && rd.techCode && prev) {
+            await apiUpdateTechnician(rd.techCode, {
+              name: prev.name, specialty: prev.specialty, zone: prev.zone, status: prev.status,
+            }).catch(() => {});
+          } else if ((rd.type === 'customerUpdate' || rd.type === 'customerStatus') && rd.customerId) {
+            await apiUpdateCustomer(rd.customerId, {
+              ...(prev.name ? { full_name: prev.name } : {}),
+              ...(prev.city ? { city: prev.city } : {}),
+              ...(prev.segment || rd.previousSegment ? { value_segment: rd.previousSegment || prev.segment } : {}),
+              ...(prev.status || rd.previousStatus ? { account_status: rd.previousStatus || prev.status } : {}),
+            }).catch(() => {});
+          } else if (rd.type === 'orderUpdate' && prev.raw_id && prev.status) {
+            await apiUpdateOrder(prev.raw_id, { status: prev.status }).catch(() => {});
+          }
+        }
+        const undoEntry = createAuditEntry(
+          'audit.undo',
+          targetLog?.target || String(logId),
+          `Undid ${targetLog?.action || 'action'} (${logId})`,
+          targetLog?.revertData ? { ...targetLog.revertData, revertedLogId: logId } : null
+        );
+        if (res?.undo_log_id) {
+          undoEntry.id = res.undo_log_id;
+        } else {
+          emitAudit(undoEntry);
+        }
+        set((state) => ({
+          auditLogs: [
+            undoEntry,
+            ...(state.auditLogs || []).map((l) =>
+              l.id === logId ? { ...l, status: 'undone', reversible: false } : l
+            ),
+          ],
         }));
+        if (res) {
+          await get().fetchSupabaseData?.();
+        }
+        return true;
+      },
 
-        // 4. Send undo to backend asynchronously
-        try {
-          await undoAuditLogAction(logId);
-        } catch (err) {
-          console.warn('Backend undo audit log notice:', err);
+      redoLogAction: async (logId) => {
+        const targetLog = (get().auditLogs || []).find((l) => l.id === logId);
+        const isLocalId = /^log-/i.test(String(logId || ''));
+        let res = null;
+        if (!isLocalId) {
+          try {
+            res = await redoAuditLogAction(logId);
+          } catch (err) {
+            const msg = String(err?.message || '').toLowerCase();
+            if (!targetLog || (!msg.includes('not found') && err?.status !== 404)) {
+              throw err;
+            }
+          }
+        }
+        const redoEntry = createAuditEntry(
+          'audit.redo',
+          targetLog?.target || String(logId),
+          `Redid ${targetLog?.action || 'action'} (${logId})`
+        );
+        if (res?.redo_log_id) {
+          redoEntry.id = res.redo_log_id;
+        } else {
+          emitAudit(redoEntry);
+        }
+        set((state) => ({
+          auditLogs: [
+            redoEntry,
+            ...(state.auditLogs || []).map((l) =>
+              l.id === logId ? { ...l, status: 'redone' } : l
+            ),
+          ],
+        }));
+        if (res) {
+          await get().fetchSupabaseData?.();
         }
         return true;
       },
     }),
     {
       name: 'cyberhub-dashboard-state-v16',
-      onRehydrateStorage: () => (state) => {
-        if (state) {
-          if (!state.userProfile?.username || state.userProfile.username === 'Admin_KiaYu' || state.userProfile.username === 'Tan Kia Yu') {
-            state.userProfile = {
-              ...state.userProfile,
-              username: 'Super Admin',
-              role: 'Superadmin',
-              email: 'admin@cyberhub.my',
-              avatarFrame: state.userProfile?.avatarFrame || 'neon-orange',
-            };
-          }
-          if (!state.orders || state.orders.length < 10 || state.orders.some((o) => o.id === 'ORD-882')) {
-            state.orders = INITIAL_ORDERS;
-          }
-          if (!state.technicians || state.technicians.length < 100) {
-            state.technicians = INITIAL_TECHNICIANS;
-          }
-          if (!state.spareParts || state.spareParts.length < 10 || state.spareParts.some((p) => p.cost === undefined)) {
-            state.spareParts = INITIAL_SPARE_PARTS;
-          }
-          if (!state.globalPricing) {
-            state.globalPricing = INITIAL_GLOBAL_PRICING;
-          }
-          if (!state.customers) {
-            state.customers = [];
-          }
-          if (!state.admins || state.admins.length === 0 || state.admins.some((a) => a.id === 'usr-admin-1')) {
-            state.admins = INITIAL_ADMINS;
-          }
-          if (!state.auditLogs) {
-            state.auditLogs = [];
-          }
-        }
-      },
+      storage: createJSONStorage(() => localStorage, { replacer: omitStoredPassword, reviver: omitStoredPassword }),
+      version: 2,
+      partialize: (state) => ({
+        userProfile: { avatarFrame: state.userProfile?.avatarFrame },
+        auditLogs: (state.auditLogs || []).slice(0, 100),
+      }),
+      migrate: (state) => ({
+        userProfile: { avatarFrame: state?.userProfile?.avatarFrame },
+        auditLogs: Array.isArray(state?.auditLogs) ? state.auditLogs.slice(0, 100) : [],
+      }),
     }
   )
 );

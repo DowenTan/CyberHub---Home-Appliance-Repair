@@ -41,11 +41,14 @@ export default function DashboardApp() {
     initAuth();
   }, [initAuth]);
 
+  const accountId = session?.user?.id;
   useEffect(() => {
-    if (typeof fetchSupabaseData === 'function') {
-      fetchSupabaseData().catch((err) => console.warn('Supabase fetch notice:', err));
+    useDashboardStore.getState().resetOperationalData();
+    queryClient.clear();
+    if (accountId) {
+      fetchSupabaseData().catch((err) => console.warn('Dashboard refresh failed:', err));
     }
-  }, [fetchSupabaseData, session]);
+  }, [fetchSupabaseData, accountId]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -92,7 +95,7 @@ export default function DashboardApp() {
               <Route
                 path="/admins"
                 element={
-                  <ProtectedRoute allowedRoles={['super_admin', 'admin', 'executive', 'hr_manager']}>
+                  <ProtectedRoute allowedRoles={['super_admin']}>
                     <Admins />
                   </ProtectedRoute>
                 }
@@ -140,7 +143,7 @@ export default function DashboardApp() {
               <Route
                 path="/settings"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['super_admin']}>
                     <Settings />
                   </ProtectedRoute>
                 }

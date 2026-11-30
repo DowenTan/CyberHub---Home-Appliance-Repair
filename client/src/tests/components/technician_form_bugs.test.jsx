@@ -1,6 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { useDashboardStore } from '../../store/useDashboardStore.js';
-import { formatPhoneNumber, splitPhone, validatePhoneNumber, getTechnicianCertList, CertBadges } from '../../pages/Technicians.jsx';
+import Technicians, { formatPhoneNumber, splitPhone, validatePhoneNumber, getTechnicianCertList, CertBadges } from '../../pages/Technicians.jsx';
+
+vi.mock('../../lib/api', async (load) => ({
+  ...await load(),
+  createTechnician: vi.fn(async (tech) => ({ data: { id: 'server-tech', employee_code: tech.code } })),
+  updateTechnician: vi.fn(async () => ({ data: [{}] })),
+  apiFetch: vi.fn(async () => []),
+  recordAuditEvent: vi.fn(),
+}));
 
 describe('Technician Form Bug Fixes & Formatting Suite', () => {
   beforeEach(() => {
@@ -145,7 +154,7 @@ describe('Technician Form Bug Fixes & Formatting Suite', () => {
     const fleet = useDashboardStore.getState().technicians;
     const updated = fleet.find((t) => t.code === 'T-001');
 
-    expect(updated.password).toBe('UpdatedManualPassword@2026');
+    expect(updated).not.toHaveProperty('password');
     expect(updated.phoneNumber).toBe('+60129998888');
     expect(formatPhoneNumber(updated.phoneNumber)).toBe('12 999 8888');
 
@@ -158,7 +167,7 @@ describe('Technician Form Bug Fixes & Formatting Suite', () => {
     expect(certList).not.toContain('verified');
   });
 
-  it('setTechnicians re-syncing from API preserves existing manually typed passwords and normalized certs', () => {
+  it('setTechnicians re-syncing from API omits passwords and preserves normalized certs', () => {
     const { setTechnicians } = useDashboardStore.getState();
 
     // Simulate backend response without passwords
@@ -174,8 +183,7 @@ describe('Technician Form Bug Fixes & Formatting Suite', () => {
     const fleet = useDashboardStore.getState().technicians;
     const tech = fleet.find((t) => t.code === 'T-001');
 
-    // Password must NOT be wiped or regenerated
-    expect(tech.password).toBe('OriginalPassword123!');
+    expect(tech).not.toHaveProperty('password');
     expect(tech.email).toBe('t-001@cyberhub.com');
     expect(tech.phoneNumber).toBe('+60123456789');
     expect(formatPhoneNumber(tech.phoneNumber)).toBe('12 345 6789');
@@ -184,5 +192,31 @@ describe('Technician Form Bug Fixes & Formatting Suite', () => {
     expect(Array.isArray(tech.certifications)).toBe(true);
     const certList = getTechnicianCertList(tech);
     expect(certList).toContain('Master HVAC Certified (CIDB)');
+  });
+
+  it('renders Technicians component cleanly without runtime errors or crashing into div#root', async () => {
+    await act(async () => { render(<Technicians />); });
+    expect(screen.getByText('Technician Fleet Management')).toBeInTheDocument();
+  });
+
+  it('addTechnician propagates full_name, phone, zone, and specialty into technician records', async () => {
+    await useDashboardStore.getState().addTechnician({
+      code: 'T-116',
+      name: 'Ahmad Faiz',
+      full_name: 'Ahmad Faiz',
+      specialty: 'Industrial HVAC Specialist',
+      zone: 'Selangor (Petaling Jaya / Subang Jaya / Sunway)',
+      phoneNumber: '+60123456789',
+      status: 'AVAILABLE',
+      rating: 4.9,
+    });
+
+    const tech = useDashboardStore.getState().technicians.find((t) => t.code === 'T-116');
+    expect(tech).toBeDefined();
+    expect(tech.name).toBe('Ahmad Faiz');
+    expect(tech.full_name).toBe('Ahmad Faiz');
+    expect(tech.specialty).toBe('Industrial HVAC Specialist');
+    expect(tech.phone).toBe('+60 12-345 6789');
+    expect(tech.phoneNumber).toBe('+60123456789');
   });
 });

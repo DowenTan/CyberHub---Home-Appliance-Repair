@@ -4,212 +4,123 @@ Serves field technicians active on the CyberHub mobile app (Flutter / React Nati
 and synchronizes assignments with the Superadmin Dashboard.
 """
 
-import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from core.database import supabase
-from core.security import get_current_user, AuthenticatedUser
+from core.mobile_workflow import active_technician, apply_action, first
+from core.security import AuthenticatedUser
 
 router = APIRouter(prefix="/technician", tags=["Technician Mobile Service"])
 
 
 class ProfileUpdate(BaseModel):
-    bio: str
-    availability_status: str  # "available" | "busy" | "offline" | "on_leave"
+    bio: str = Field(max_length=1000)
+    availability_status: Literal["available", "busy", "offline", "on_leave"]
 
 
 class AssignmentResponse(BaseModel):
-    action: str  # "accept" | "reject"
-    reason: Optional[str] = ""
+    action: Literal["accept", "reject"]
+    reason: str = Field(default="", max_length=500)
 
 
 class AssignmentProgress(BaseModel):
-    status: str  # "on_the_way" | "arrived" | "diagnosing" | "completed"
+    status: Literal["on_the_way", "arrived", "diagnosing", "completed"]
 
 
-# In-memory store for fallback offline / development sessions
-_MEM_TECH_PROFILES: Dict[str, Dict[str, Any]] = {}
-_MEM_JOBS: Dict[str, Dict[str, Any]] = {}
+PROFILE_FIELDS = "user_id,employee_code,bio,availability_status,years_experience,completed_jobs"
+ADDRESS_FIELDS = "recipient_name,phone,address_line_1,address_line_2,city,state,postcode,country"
 
 
 @router.get("/profile")
 def get_technician_profile(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Fetches the authenticated technician's live profile."""
-    profile = None
-    try:
-        res = supabase.table("technician_profiles").select(
-            "id, user_id, employee_code, bio, availability_status, completed_jobs"
-        ).eq("user_id", user.id).maybe_single().execute()
-        if res.data:
-            profile = res.data
-    except Exception:
-        pass
-
-    if not profile and user.email:
-        try:
-            res_email = supabase.table("technician_profiles").select(
-                "id, user_id, employee_code, bio, availability_status, completed_jobs"
-            ).ilike("email", user.email.strip()).maybe_single().execute()
-            if res_email.data:
-                profile = res_email.data
-                if profile.get("user_id") != user.id:
-                    supabase.table("technician_profiles").update({"user_id": user.id, "account_status": "active"}).eq("id", profile["id"]).execute()
-                    profile["user_id"] = user.id
-        except Exception:
-            pass
-
-    if not profile:
-        profile = _MEM_TECH_PROFILES.get(user.id)
-
-    if not profile:
-        profile = {
-            "user_id": user.id,
-            "employee_code": "T-001",
-            "bio": "Certified field specialist in Heating, Cooling (HVAC) & Inverter Systems",
-            "availability_status": "available",
-            "years_experience": 5,
-            "completed_jobs": 42,
-        }
-    else:
-        profile["user_id"] = user.id
-
-    return {"profile": profile}
+    row = first(supabase.table("technician_profiles").select(PROFILE_FIELDS)
+                .eq("user_id", user.id).eq("account_status", "active").limit(1))
+    return {"profile": row}
 
 
 @router.patch("/profile")
 def update_technician_profile(
     payload: ProfileUpdate,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Updates technician bio and availability status (available, busy, offline, on_leave)."""
-    try:
-        supabase.table("technician_profiles").update({
-            "bio": payload.bio,
-            "availability_status": payload.availability_status,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("user_id", user.id).execute()
-    except Exception:
-        pass
-
-    updated = {
-        "user_id": user.id,
-        "employee_code": "T-001",
-        "bio": payload.bio,
-        "availability_status": payload.availability_status,
-        "years_experience": 5,
-        "completed_jobs": 42,
-    }
-    _MEM_TECH_PROFILES[user.id] = updated
-    return {"profile": updated}
+    row = first(supabase.table("technician_profiles").update({
+        "bio": payload.bio.strip(), "availability_status": payload.availability_status,
+    }).eq("user_id", user.id).eq("account_status", "active"))
+    return {"profile": {key: row.get(key) for key in PROFILE_FIELDS.split(",")}}
 
 
 @router.get("/jobs/{job_id}")
 def get_assigned_job(
-    job_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    job_id: UUID,
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Fetches job details for an assigned technician."""
-    row = None
+    fields = ("id,assignment_status,repair_requests(id,booking_number,issue_title,issue_description,"
+              f"status,scheduled_start_at,addresses({ADDRESS_FIELDS}))")
+    job = first(supabase.table("job_assignments").select(fields).eq("repair_request_id", str(job_id))
+                .eq("technician_id", user.id).in_("assignment_status", ["offered", "accepted"])
+                .order("created_at", desc=True).limit(1))
+    active = job["repair_requests"]["status"] not in ("cancelled", "closed", "completed")
+    accepted = job["assignment_status"] == "accepted"
+    if not accepted or not active:
+        job["repair_requests"]["addresses"] = None
+
+    ai_checklist = None
     try:
-        res = supabase.table("repair_requests").select(
-            "id, booking_number, issue_title, issue_description, status, scheduled_start_at, "
-            "addresses(recipient_name, phone, address_line_1, address_line_2, city, state, postcode, country)"
-        ).eq("id", job_id).maybe_single().execute()
-        if res.data:
-            row = res.data[0] if isinstance(res.data, list) else res.data
+        assess_rows = (
+            supabase.table("ai_assessments")
+            .select("id, probable_causes, technician_checklist, customer_safety_advice, confidence_score, needs_human_review")
+            .eq("repair_request_id", str(job_id))
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if assess_rows:
+            a = assess_rows[0]
+            ai_checklist = {
+                "assessment_id": a.get("id"),
+                "steps": a.get("technician_checklist") or [],
+                "safety_advice": a.get("customer_safety_advice"),
+                "confidence": a.get("confidence_score"),
+                "needs_human_review": bool(a.get("needs_human_review", True)),
+            }
     except Exception:
-        pass
+        ai_checklist = None
 
-    if not row:
-        row = _MEM_JOBS.get(job_id)
+    return {"job": job, "actions_enabled": active and not accepted, "progress_enabled": active and accepted, "ai_checklist": ai_checklist}
 
-    if not row:
-        row = {
-            "id": job_id,
-            "booking_number": f"ORD-{job_id[:6].upper()}" if not job_id.startswith("ORD-") else job_id,
-            "issue_title": "Samsung Inverter Refrigerator Inspection",
-            "issue_description": "Freezer defrost sensor open circuit; temperature failing to drop below 4C.",
-            "status": "scheduled",
-            "scheduled_start_at": datetime.now(timezone.utc).isoformat(),
-            "addresses": {
-                "recipient_name": "Tan Kia Yu",
-                "phone": "+6012-3849102",
-                "address_line_1": "12 Jalan Kiara 3",
-                "address_line_2": "Mont Kiara",
-                "city": "Kuala Lumpur",
-                "state": "Kuala Lumpur",
-                "postcode": "50480",
-                "country": "Malaysia",
-            },
-        }
 
-    status_val = row.get("status", "scheduled")
-    assign_status = "accepted" if status_val in ("scheduled", "on_the_way", "arrived", "diagnosing", "completed") else "offered"
-
-    return {
-        "job": {
-            "id": job_id,
-            "assignment_status": assign_status,
-            "repair_requests": {
-                "id": row.get("id"),
-                "booking_number": row.get("booking_number") or f"ORD-{job_id[:4].upper()}",
-                "issue_title": row.get("issue_title") or "Repair Service",
-                "issue_description": row.get("issue_description") or "Diagnostic & Maintenance",
-                "status": status_val,
-                "scheduled_start_at": row.get("scheduled_start_at"),
-                "addresses": row.get("addresses"),
-            },
-        },
-        "actions_enabled": True,
-        "progress_enabled": True,
-    }
+def assignment_action(user, assignment_id, action, **values):
+    assignment = first(supabase.table("job_assignments").select("repair_request_id")
+                       .eq("id", str(assignment_id)).eq("technician_id", user.id).limit(1))
+    return apply_action(supabase, user, assignment["repair_request_id"], action, assignment_id=str(assignment_id), **values)
 
 
 @router.post("/assignments/{assignment_id}/response")
 def respond_to_assignment(
-    assignment_id: str,
+    assignment_id: UUID,
     payload: AssignmentResponse,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Technician accepts or rejects an assigned job."""
-    new_status = "accepted" if payload.action == "accept" else "rejected"
-    try:
-        supabase.table("job_assignments").update({
-            "assignment_status": new_status,
-            "rejection_reason": payload.reason if payload.action == "reject" else None,
-            "responded_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", assignment_id).execute()
-    except Exception:
-        pass
-
-    if assignment_id in _MEM_JOBS:
-        _MEM_JOBS[assignment_id]["status"] = new_status
-
-    return {"id": assignment_id, "status": new_status}
+    return assignment_action(user, assignment_id, f"{payload.action}_job", reason=payload.reason)
 
 
 @router.post("/assignments/{assignment_id}/progress")
 def update_job_progress(
-    assignment_id: str,
+    assignment_id: UUID,
     payload: AssignmentProgress,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Technician updates progress (on_the_way -> arrived -> diagnosing -> completed)."""
-    now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        supabase.table("repair_requests").update({
-            "status": payload.status,
-            "updated_at": now_iso,
-        }).eq("id", assignment_id).execute()
-    except Exception:
-        pass
-
-    if assignment_id in _MEM_JOBS:
-        _MEM_JOBS[assignment_id]["status"] = payload.status
-
-    return {"id": assignment_id, "status": payload.status}
+    return assignment_action(user, assignment_id, payload.status)

@@ -1,4 +1,6 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import OrderCustomerInput from '../components/OrderCustomerInput.jsx';
+import { useFormSave } from '../hooks/useFormSave.js';
+import { useState, useMemo } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
 import { useTechChatStore } from '../store/useTechChatStore.js';
 import SmartTable from '../components/SmartTable.jsx';
@@ -8,133 +10,8 @@ import { calculateOrderSlaRisk } from '../lib/slaRisk.js';
 import { detectLocalDuplicates } from '../lib/duplicateDetection.js';
 import DuplicateReviewModal from '../components/DuplicateReviewModal.jsx';
 import BatchDispatchPlanner from '../components/BatchDispatchPlanner.jsx';
-
-const MALAYSIAN_REGIONS = [
-  { state: 'Kuala Lumpur', zone: 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)' },
-  { state: 'Kuala Lumpur', zone: 'Kuala Lumpur (Bangsar / Mont Kiara / Kepong)' },
-  { state: 'Selangor', zone: 'Selangor (Petaling Jaya / Subang Jaya / Sunway)' },
-  { state: 'Selangor', zone: 'Selangor (Shah Alam / Klang / Kota Kemuning)' },
-  { state: 'Selangor', zone: 'Selangor (Puchong / Cyberjaya / Putrajaya)' },
-  { state: 'Selangor', zone: 'Selangor (Gombak / Rawang / Selayang)' },
-  { state: 'Penang', zone: 'Penang (Georgetown / Bayan Lepas / Butterworth)' },
-  { state: 'Johor', zone: 'Johor (Johor Bahru / Iskandar Puteri / Skudai)' },
-  { state: 'Perak', zone: 'Perak (Ipoh / Taiping)' },
-  { state: 'Melaka', zone: 'Melaka (Melaka Tengah / Ayer Keroh)' },
-  { state: 'Negeri Sembilan', zone: 'Negeri Sembilan (Seremban / Nilai)' },
-  { state: 'Pahang', zone: 'Pahang (Kuantan)' },
-  { state: 'Kedah', zone: 'Kedah (Alor Setar / Sungai Petani)' },
-  { state: 'Kelantan', zone: 'Kelantan (Kota Bharu)' },
-  { state: 'Terengganu', zone: 'Terengganu (Kuala Terengganu)' },
-  { state: 'Perlis', zone: 'Perlis (Kangar)' },
-  { state: 'Sabah', zone: 'Sabah (Kota Kinabalu / Sandakan)' },
-  { state: 'Sarawak', zone: 'Sarawak (Kuching / Miri)' },
-  { state: 'Putrajaya', zone: 'Putrajaya (Federal Territory)' },
-];
-
-const CoverageZonePicker = ({ value, onChange, label = 'Client Location / Coverage Zone' }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [filterText, setFilterText] = useState(value || '');
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    setFilterText(value || '');
-  }, [value]);
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const filteredRegions = useMemo(() => {
-    const q = (filterText || '').toLowerCase().trim();
-    if (!q) return MALAYSIAN_REGIONS;
-    return MALAYSIAN_REGIONS.filter(
-      (r) => r.state.toLowerCase().includes(q) || r.zone.toLowerCase().includes(q)
-    );
-  }, [filterText]);
-
-  return (
-    <div className="ch-form-group" ref={containerRef} style={{ position: 'relative' }}>
-      <span className="modal-label" style={{ marginBottom: '4px' }}>{label}</span>
-      <div style={{ position: 'relative', width: '100%' }}>
-        <input
-          type="text"
-          className="ch-input"
-          value={filterText}
-          placeholder="Select or type state / metro hub..."
-          onFocus={() => setIsOpen(true)}
-          onChange={(e) => {
-            const val = e.target.value;
-            setFilterText(val);
-            onChange(val);
-            setIsOpen(true);
-          }}
-          autoComplete="off"
-        />
-      </div>
-
-      {isOpen && (
-        <div
-          className="ch-region-dropdown-table"
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: '100%',
-            width: '100%',
-            maxHeight: '210px',
-            overflowY: 'auto',
-            background: '#01081f',
-            border: '1.5px solid #ff7300',
-            borderRadius: '8px',
-            zIndex: 1000,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.85)',
-            marginTop: '4px',
-          }}
-        >
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
-            <thead>
-              <tr style={{ background: '#051340', color: '#9ca3af', textAlign: 'left', fontSize: '11px' }}>
-                <th style={{ padding: '7px 12px', width: '35%' }}>State</th>
-                <th style={{ padding: '7px 12px' }}>Metro Service Hub</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRegions.length === 0 ? (
-                <tr>
-                  <td colSpan="2" style={{ textAlign: 'center', color: '#9ca3af', padding: '10px' }}>
-                    No matching Malaysian state or hub
-                  </td>
-                </tr>
-              ) : (
-                filteredRegions.map((m) => (
-                  <tr
-                    key={m.zone}
-                    className="zone-row-hover"
-                    style={{ cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
-                    onClick={() => {
-                      setFilterText(m.zone);
-                      onChange(m.zone);
-                      setIsOpen(false);
-                    }}
-                  >
-                    <td style={{ color: '#ff7300', fontWeight: 600, padding: '7px 12px' }}>{m.state}</td>
-                    <td style={{ padding: '7px 12px', color: '#e5e7eb' }}>{m.zone}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-};
+import CoverageZonePicker from '../components/CoverageZonePicker.jsx';
+import { isValidServiceZone } from '../lib/locationZones.js';
 
 const APPLIANCE_TAG_OPTIONS = [
   'Refrigerator',
@@ -149,8 +26,10 @@ const APPLIANCE_TAG_OPTIONS = [
 ];
 
 const SmartOrders = () => {
-  const { orders, technicians, addOrder, updateOrder, deleteOrder, selectedRecord, setSelectedRecord } = useDashboardStore();
-  const { openChatWithTech, startCall } = useTechChatStore();
+  const loadError = useDashboardStore((state) => state.loadErrors?.orders);
+  const { save, saving, saveError, clearSaveError } = useFormSave();
+  const { orders, technicians, addOrder, updateOrder, deleteOrder, dispatchTechnician, selectedRecord, setSelectedRecord } = useDashboardStore();
+  const { openChatWithTech } = useTechChatStore();
   const [filter, setFilter] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedSubcategory, setSelectedSubcategory] = useState('all');
@@ -158,32 +37,20 @@ const SmartOrders = () => {
   // Smart Dispatch State & Controls
   const [activeDispatchOrder, setActiveDispatchOrder] = useState(null);
   const [dispatchTech, setDispatchTech] = useState('');
-  const [routeMode, setRouteMode] = useState('fastest');
-  const [reserveVanParts, setReserveVanParts] = useState(true);
-  const [gateNotes, setGateNotes] = useState('');
-  const [isDispatching, setIsDispatching] = useState(false);
-  const [dispatchSuccess, setDispatchSuccess] = useState(false);
-
-  // Live GPS Tracking State & Controls
-  const [activeLiveTrackOrder, setActiveLiveTrackOrder] = useState(null);
-  const [radarMapType, setRadarMapType] = useState('roadmap');
-  const [audioPinging, setAudioPinging] = useState(false);
-  const [liveSpeed, setLiveSpeed] = useState(52);
-  const [liveEta, setLiveEta] = useState(12);
-  const [liveProgress, setLiveProgress] = useState(45);
+  const [selectedDispatchOrder, setSelectedDispatchOrder] = useState(null);
 
   const [editingOrder, setEditingOrder] = useState(null);
   const [isAddingOrder, setIsAddingOrder] = useState(false);
   const [newOrder, setNewOrder] = useState({
     id: '',
     customer: '',
-    location: 'Klang Valley',
+    location: '',
     appliance: '',
     issue: '',
     urgency: 'NORMAL',
     priority: 'Normal',
-    cost: 'RM 180.00',
-    matchedTech: 'Satou Kenji',
+    cost: '',
+    matchedTech: '',
     status: 'PENDING',
   });
   const [deletingOrder, setDeletingOrder] = useState(null);
@@ -205,76 +72,16 @@ const SmartOrders = () => {
   }, [duplicateFindings]);
 
   // Dynamic simulation for live tracking speed and route progression
-  useEffect(() => {
-    if (!activeLiveTrackOrder) return;
-    const interval = setInterval(() => {
-      setLiveSpeed((prev) => {
-        const delta = (Math.random() - 0.48) * 3;
-        return Math.round(Math.min(68, Math.max(38, prev + delta)));
-      });
-      setLiveProgress((prev) => (prev >= 95 ? 95 : prev + 1));
-    }, 2500);
-    return () => clearInterval(interval);
-  }, [activeLiveTrackOrder]);
-
-  const handleOpenDispatch = (order) => {
+  function handleOpenDispatch(order) {
+    clearSaveError();
     setActiveDispatchOrder(order);
-    const rawTech = order.matchedTech || order.assignedTech;
-    const cleanTech = (!rawTech || /auto[- ]?dispatched/i.test(rawTech)) ? (technicians?.[0]?.name || 'Satou Kenji') : rawTech;
-    setDispatchTech(cleanTech);
-    setRouteMode('fastest');
-    setReserveVanParts(true);
-    setGateNotes('');
-    setIsDispatching(false);
-    setDispatchSuccess(false);
-  };
+    setDispatchTech(order.matchedTechCode || '');
+  }
 
-  const handleConfirmDispatch = (orderId) => {
-    setIsDispatching(true);
-    setTimeout(() => {
-      const cleanTech = dispatchTech || 'Satou Kenji';
-      updateOrder(orderId, {
-        status: 'DISPATCHED',
-        assignedTech: cleanTech,
-        routeMode,
-        dispatchNotes: gateNotes,
-      });
-      setIsDispatching(false);
-      setDispatchSuccess(true);
-    }, 500);
-  };
-
-  const handleOpenLiveTrack = (order) => {
-    setActiveLiveTrackOrder(order);
-    setRadarMapType('roadmap');
-    setLiveSpeed(52);
-    setLiveEta(12);
-    setLiveProgress(45);
-  };
-
-  const handleAudioPing = () => {
-    setAudioPinging(true);
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.15);
-        gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.28);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.3);
-      }
-    } catch {
-      // AudioContext fallback
-    }
-    setTimeout(() => setAudioPinging(false), 1000);
-  };
+  async function handleConfirmDispatch() {
+    if (!dispatchTech) return;
+    if (await save(() => dispatchTechnician(activeDispatchOrder.id, dispatchTech))) setActiveDispatchOrder(null);
+  }
 
   // Compute live KPI metrics
   const pendingCount = useMemo(
@@ -312,7 +119,7 @@ const SmartOrders = () => {
     [orders]
   );
 
-  const vanStockedPct = orders.length > 0 ? Math.round((vanStockedCount / orders.length) * 100) : 92;
+  const vanStockedPct = orders.length > 0 ? Math.round((vanStockedCount / orders.length) * 100) : null;
 
   const completedCount = useMemo(
     () => orders.filter((o) => (o.status || '').toUpperCase() === 'COMPLETED').length,
@@ -388,70 +195,78 @@ const SmartOrders = () => {
   }, [ordersWithRisk, filter, selectedCategory, selectedSubcategory]);
 
   const handleOpenAddModal = () => {
-    const nextNum = 500 + orders.length;
-    const nextId = `ORD-${nextNum}`;
+    clearSaveError();
     setNewOrder({
-      id: nextId,
+      id: '',
       customer: '',
-      location: 'Klang Valley',
+      location: '',
       appliance: '',
       issue: '',
       urgency: 'NORMAL',
       priority: 'Normal',
-      cost: 'RM 180.00',
-      matchedTech: 'Satou Kenji',
+      cost: '',
+      matchedTech: '',
       status: 'PENDING',
     });
     setIsAddingOrder(true);
   };
 
-  const handleSubmitAddOrder = (e) => {
+  const handleSubmitAddOrder = async (e) => {
     e.preventDefault();
     if (!newOrder.customer.trim() || !newOrder.appliance.trim()) return;
+    if (!isValidServiceZone(newOrder.location)) {
+      alert('Please select a valid service zone from the Malaysian regions dropdown list.');
+      return;
+    }
     const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
-    addOrder({
-      id: newOrder.id.trim() || `ORD-${500 + orders.length}`,
+    const saved = await save(() => addOrder({
+      id: newOrder.id || undefined,
       time: nowStr,
       customer: newOrder.customer.trim(),
+      customer_id: newOrder.customer_id ?? null,
       appliance: newOrder.appliance.trim(),
       issue: newOrder.issue.trim() || 'General maintenance & diagnostic',
-      location: newOrder.location.trim() || 'Klang Valley',
+      location: newOrder.location.trim(),
       urgency: newOrder.urgency || 'NORMAL',
       priority: newOrder.priority || 'Normal',
       status: newOrder.status || 'PENDING',
-      cost: newOrder.cost || 'RM 180.00',
-      partsStock: 'Van Stocked',
-      matchedTech: newOrder.matchedTech || 'Satou Kenji',
-      matchedTechCode: 'T-001',
-      matchedTechZone: newOrder.location || 'Klang Valley',
+      cost: newOrder.cost || '',
+      matchedTech: newOrder.matchedTech || '',
       dateCategory: 'Today',
-      aiEstimate: 180.0,
-      assignedTech: newOrder.matchedTech || 'Satou Kenji',
-    });
+      aiEstimate: Number(String(newOrder.cost).replace(/[^0-9.]/g, '')) || 0,
+      assignedTech: '',
+    }));
+    if (!saved) return;
     setIsAddingOrder(false);
   };
 
-  const handleConfirmDeleteOrder = () => {
+  const handleConfirmDeleteOrder = async () => {
     if (!deletingOrder) return;
-    deleteOrder(deletingOrder.id);
+    if (!await save(() => deleteOrder(deletingOrder.id))) return;
     if (selectedRecord?.type === 'order' && selectedRecord?.data?.id === deletingOrder.id) {
       setSelectedRecord(null);
     }
     setDeletingOrder(null);
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingOrder) return;
-    updateOrder(editingOrder.id, {
+    if (editingOrder.location !== orders.find((o) => o.id === editingOrder.id)?.location && !isValidServiceZone(editingOrder.location)) {
+      alert('Please select a valid service zone from the Malaysian regions dropdown list.');
+      return;
+    }
+    const saved = await save(() => updateOrder(editingOrder.id, {
       customer: editingOrder.customer,
+      customer_id: editingOrder.customer_id ?? null,
       appliance: editingOrder.appliance,
       issue: editingOrder.issue,
       location: editingOrder.location,
       urgency: editingOrder.urgency,
       priority: editingOrder.priority,
       status: editingOrder.status,
-    });
+    }));
+    if (!saved) return;
     setEditingOrder(null);
   };
 
@@ -526,7 +341,7 @@ const SmartOrders = () => {
       render: (o) => {
         const u = (o.urgency || 'NORMAL').toLowerCase();
         const p = (o.priority || (o.urgency === 'CRITICAL' ? 'Critical' : 'Normal')).toLowerCase();
-        const stock = o.partsStock || 'Van Stocked';
+        const stock = o.partsStock || 'Unreported';
         const isOrderReq = stock.toLowerCase().includes('order');
         const isHub = stock.toLowerCase().includes('hub');
         const stockCls = isOrderReq ? 'order-req' : isHub ? 'hub-stock' : 'in-stock';
@@ -561,7 +376,7 @@ const SmartOrders = () => {
                   lineHeight: 1.2,
                 }}
               >
-                {o.location || 'Klang Valley'}
+                {o.location || 'Unreported'}
               </div>
               {/* Row 3: Merged Urgency, Priority, and Parts Stock */}
               <div
@@ -601,7 +416,7 @@ const SmartOrders = () => {
         return (
           <div className="client-cell">
             <span className="client-name">{o.customer || 'Walk-In Customer'}</span>
-            <span className="client-loc">{o.location || 'Klang Valley'}</span>
+            <span className="client-loc">{o.location || 'Unreported'}</span>
           </div>
         );
       },
@@ -655,7 +470,7 @@ const SmartOrders = () => {
       hideInStandard: true,
       className: 'ch-col-parts',
       render: (o) => {
-        const stock = o.partsStock || 'Van Stocked';
+        const stock = o.partsStock || 'Unreported';
         const isOrderReq = stock.toLowerCase().includes('order');
         const isHub = stock.toLowerCase().includes('hub');
         const cls = isOrderReq ? 'order-req' : isHub ? 'hub-stock' : 'in-stock';
@@ -727,11 +542,11 @@ const SmartOrders = () => {
       sortType: 'alphabetical',
       getValue: (o) => {
         const raw = o.matchedTech || o.assignedTech;
-        return (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Satou Kenji' : raw;
+        return (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Unassigned' : raw;
       },
       render: (o) => {
         const raw = o.matchedTech || o.assignedTech;
-        const techName = (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Satou Kenji' : raw;
+        const techName = (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Unassigned' : raw;
         const s = String(o.status || 'PENDING').toUpperCase();
         const tagMap = {
           PENDING: { bg: 'rgba(255, 165, 2, 0.18)', color: '#ffa502', border: 'rgba(255, 165, 2, 0.45)', dot: '#ffa502', label: 'Pending Dispatch' },
@@ -755,7 +570,6 @@ const SmartOrders = () => {
                 />
                 <div>
                   <p className="tech-name" style={{ margin: 0, lineHeight: 1.2 }}>{techName}</p>
-                  <span className="tech-meta" style={{ fontSize: '11px', color: '#9ca3af' }}>98% Match • 2.4 km</span>
                 </div>
               </div>
               <div style={{ marginTop: '2px' }}>
@@ -792,7 +606,6 @@ const SmartOrders = () => {
             />
             <div>
               <p className="tech-name">{techName}</p>
-              <span className="tech-meta">98% Match • 2.4 km</span>
             </div>
           </div>
         );
@@ -848,7 +661,7 @@ const SmartOrders = () => {
       render: (o) => {
         const isPending = (o.status || '').toUpperCase() === 'PENDING' || (o.status || '').toUpperCase() === 'OFFERED';
         const raw = o.matchedTech || o.assignedTech;
-        const techName = (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Satou Kenji' : raw;
+        const techName = (!raw || /auto[- ]?dispatched/i.test(raw)) ? 'Unassigned' : raw;
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {isPending ? (
@@ -889,10 +702,10 @@ const SmartOrders = () => {
                 className="btn-dispatch btn-livetrack-icon"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleOpenLiveTrack(o);
+                  setSelectedDispatchOrder(o);
                 }}
-                title="Live GPS Fleet Tracking"
-                aria-label="Live GPS Fleet Tracking"
+                title="Dispatch details"
+                aria-label="Dispatch details"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -921,12 +734,12 @@ const SmartOrders = () => {
             <div className="table-action-btns" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
               <button
                 type="button"
-                className="btn-action-chat"
-                title={`Encrypted Chat with ${techName}`}
+                disabled={!(o.matchedTechCode || o.assignedTech) || techName === 'Unassigned'} className="btn-action-chat"
+                title={`Chat with ${techName}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   openChatWithTech({
-                    code: o.matchedTechCode || 'T-001',
+                    code: o.matchedTechCode || o.assignedTech,
                     name: techName,
                     avatar: o.matchedTechAvatar,
                     zone: o.matchedTechZone || o.location,
@@ -943,6 +756,7 @@ const SmartOrders = () => {
                 title="Edit Record"
                 onClick={(e) => {
                   e.stopPropagation();
+                  clearSaveError();
                   setEditingOrder({ ...o });
                 }}
               >
@@ -973,12 +787,13 @@ const SmartOrders = () => {
 
   return (
     <div className="page-wrapper" style={{ minHeight: 'auto', paddingBottom: '6px' }}>
+      {loadError && <p role="alert">Could not refresh orders.</p>}
       {/* Page Title & Subtitle */}
       <div className="page-header">
         <div>
-          <h1>Smart Orders & Dispatch Telemetry</h1>
+          <h1>Orders and dispatch</h1>
           <p className="subtitle">
-            Synchronized live dispatch table connected to Supabase active repair requests.
+            Manage repair orders and technician assignments.
           </p>
         </div>
       </div>
@@ -1014,8 +829,8 @@ const SmartOrders = () => {
 
         <div className="dispatcher-kpi-card">
           <div className="dispatcher-kpi-info">
-            <h3>Active In-Transit</h3>
-            <span style={{ color: '#3498db' }}>{activeInTransitCount} Field Techs</span>
+            <h3>Assigned or in transit</h3>
+            <span style={{ color: '#3498db' }}>{activeInTransitCount} orders</span>
           </div>
           <div className="dispatcher-kpi-icon" style={{ background: 'rgba(52, 152, 219, 0.15)', color: '#3498db' }}>
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1030,7 +845,7 @@ const SmartOrders = () => {
         <div className="dispatcher-kpi-card">
           <div className="dispatcher-kpi-info">
             <h3>Van Parts Stocked</h3>
-            <span style={{ color: '#2ed573' }}>{vanStockedPct}% Ready</span>
+            <span style={{ color: '#2ed573' }}>{vanStockedPct == null ? 'No orders' : vanStockedPct + '% of orders'}</span>
           </div>
           <div className="dispatcher-kpi-icon" style={{ background: 'rgba(46, 213, 115, 0.15)', color: '#2ed573' }}>
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1127,13 +942,9 @@ const SmartOrders = () => {
           orders={orders}
           technicians={technicians}
           onApplyPlan={(assignments) => {
-            assignments.forEach((a) => {
-              updateOrder(a.orderId, {
-                status: 'DISPATCHED',
-                assignedTech: a.techName,
-                matchedTech: a.techName,
-              });
-            });
+            return Promise.all(
+              assignments.map((a) => dispatchTechnician(a.orderId, a.techCode))
+            );
           }}
           onClose={() => setShowDispatchPlanner(false)}
         />
@@ -1168,608 +979,26 @@ const SmartOrders = () => {
         />
       </div>
 
-      {/* 4. Smart Dispatch Modal (AI Match, Specialist Selector, Parts Lock, Route Strategy) */}
-      {activeDispatchOrder && (
-        <div className="dispatch-modal-overlay show" id="dispatchModal" onClick={() => !isDispatching && setActiveDispatchOrder(null)}>
-          <div
-            className="dispatch-modal smart-dispatch-modal"
-            style={{ maxWidth: '540px', width: '92%', maxHeight: '90vh', overflowY: 'auto' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: 'rgba(255, 115, 0, 0.2)', border: '1px solid #ff7300', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ff7300' }}>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="1" y="3" width="15" height="13" />
-                    <polygon points="16 8 20 8 23 11 23 16 16 16 8" />
-                    <circle cx="5.5" cy="18.5" r="2.5" />
-                    <circle cx="18.5" cy="18.5" r="2.5" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '15px', color: '#fff' }}>AI Smart Dispatcher & Routing</h3>
-                  <span style={{ fontSize: '11px', color: '#9ca3af' }}>Encrypted Telemetry Waypoint Transmission</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => !isDispatching && setActiveDispatchOrder(null)}
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="modal-body">
-              {dispatchSuccess ? (
-                /* Confirmation Success Screen with option to track live */
-                <div style={{ padding: '24px 12px', textAlign: 'center' }}>
-                  <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(46, 213, 115, 0.15)', border: '2px solid #2ed573', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: '#2ed573' }}>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <h3 style={{ color: '#fff', fontSize: '18px', margin: '0 0 6px' }}>Smart Dispatch Transmitted!</h3>
-                  <p style={{ color: '#9ca3af', fontSize: '13px', margin: '0 0 20px', lineHeight: 1.5 }}>
-                    Technician <strong>{dispatchTech}</strong> has received turn-by-turn navigation on vehicle terminal. Van parts locked.
-                  </p>
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
-                    <button
-                      type="button"
-                      className="btn-dispatch"
-                      style={{ padding: '10px 18px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                      onClick={() => {
-                        const updatedOrd = { ...activeDispatchOrder, status: 'DISPATCHED', assignedTech: dispatchTech };
-                        setActiveDispatchOrder(null);
-                        handleOpenLiveTrack(updatedOrd);
-                      }}
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="22" y1="12" x2="18" y2="12" />
-                        <line x1="6" y1="12" x2="2" y2="12" />
-                        <line x1="12" y1="6" x2="12" y2="2" />
-                        <line x1="12" y1="22" x2="12" y2="18" />
-                        <circle cx="12" cy="3" r="1" />
-                      </svg>
-                      Track Live GPS Radar
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-cancel"
-                      style={{ padding: '10px 18px', fontSize: '13px' }}
-                      onClick={() => setActiveDispatchOrder(null)}
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <p className="modal-order-tag" style={{ margin: 0, fontSize: '14px' }}>
-                      Order #{activeDispatchOrder.id}
-                    </p>
-                    <span className="ai-match-score" style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '12px', background: 'rgba(46, 213, 115, 0.15)', color: '#2ed573', border: '1px solid rgba(46, 213, 115, 0.3)' }}>
-                      98% Skill Match
-                    </span>
-                  </div>
-
-                  {/* Work Order Spec */}
-                  <div className="modal-grid" style={{ marginBottom: '14px' }}>
-                    <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '10px 12px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                      <span className="modal-label">Appliance & Issue</span>
-                      <p className="modal-val" style={{ color: '#fff', fontSize: '13px', fontWeight: 600 }}>{activeDispatchOrder.appliance}</p>
-                      <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#9ca3af' }}>{activeDispatchOrder.issue}</p>
-                    </div>
-                    <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '10px 12px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                      <span className="modal-label">Customer & Location</span>
-                      <p className="modal-val" style={{ color: '#fff', fontSize: '13px', fontWeight: 600 }}>{activeDispatchOrder.customer || 'Walk-In Customer'}</p>
-                      <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#38bdf8' }}>{activeDispatchOrder.location}</p>
-                    </div>
-                  </div>
-
-                  {/* Specialist Assignment */}
-                  <div style={{ marginBottom: '14px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span className="modal-label" style={{ margin: 0 }}>Assign Certified Specialist</span>
-                      <span style={{ fontSize: '11px', color: '#2ed573' }}>● GPS Terminal Online</span>
-                    </div>
-                    <select
-                      value={dispatchTech}
-                      onChange={(e) => setDispatchTech(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        background: 'rgba(5, 19, 64, 0.85)',
-                        border: '1px solid rgba(255, 115, 0, 0.35)',
-                        borderRadius: '6px',
-                        color: '#fff',
-                        fontSize: '13px',
-                        cursor: 'pointer',
-                        outline: 'none',
-                      }}
-                    >
-                      {(technicians && technicians.length > 0 ? technicians : [
-                        { name: 'Sarah Izzah', code: 'T-001', zone: 'Kuala Lumpur', status: 'AVAILABLE' },
-                        { name: 'Jason Rahman', code: 'T-002', zone: 'Petaling Jaya', status: 'AVAILABLE' },
-                        { name: 'Nurul Hakim', code: 'T-003', zone: 'Shah Alam', status: 'AVAILABLE' },
-                        { name: 'Kelvin Kaur', code: 'T-004', zone: 'Penang', status: 'AVAILABLE' },
-                        { name: 'Satou Kenji', code: 'T-007', zone: 'Bangsar', status: 'AVAILABLE' },
-                      ]).map((t) => (
-                        <option key={t.code || t.name} value={t.name} style={{ background: '#01081f', color: '#fff' }}>
-                          {t.name} ({t.code || 'T-PRO'}) — {t.zone || 'Klang Valley'} [{t.status || 'AVAILABLE'}]
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Van Spare Parts Lock */}
-                  <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '10px 12px', marginBottom: '14px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span className="modal-label" style={{ margin: 0 }}>Required Van Component</span>
-                      <span className="truck-stock-tag in-stock" style={{ fontSize: '10px' }}>
-                        {activeDispatchOrder.partsStock || 'Van Stocked (Bay #2)'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '13px', color: '#2ed573', fontWeight: 600 }}>
-                      {activeDispatchOrder.issue?.includes('Fan') ? 'Evaporator Fan Motor & Sensor (PRT-102)' : activeDispatchOrder.issue || 'Diagnostic Calibration Module (PRT-088)'}
-                    </div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', fontSize: '11.5px', color: '#cbd5e1', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={reserveVanParts}
-                        onChange={(e) => setReserveVanParts(e.target.checked)}
-                        style={{ accentColor: '#ff7300', cursor: 'pointer' }}
-                      />
-                      Auto-reserve & lock component from van inventory on dispatch
-                    </label>
-                  </div>
-
-                  {/* Route & Priority Strategy */}
-                  <div style={{ marginBottom: '14px' }}>
-                    <span className="modal-label" style={{ marginBottom: '6px' }}>Routing & Dispatch Strategy</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                      <div
-                        onClick={() => setRouteMode('fastest')}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '6px',
-                          border: routeMode === 'fastest' ? '1.5px solid #ff7300' : '1px solid rgba(255, 255, 255, 0.1)',
-                          background: routeMode === 'fastest' ? 'rgba(255, 115, 0, 0.18)' : 'rgba(255, 255, 255, 0.02)',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
-                          <span>Fastest</span>
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#ff8c2b', marginTop: '2px' }}>ETA ~14 mins</div>
-                      </div>
-                      <div
-                        onClick={() => setRouteMode('eco')}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '6px',
-                          border: routeMode === 'eco' ? '1.5px solid #2ed573' : '1px solid rgba(255, 255, 255, 0.1)',
-                          background: routeMode === 'eco' ? 'rgba(46, 213, 115, 0.18)' : 'rgba(255, 255, 255, 0.02)',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></svg>
-                          <span>Eco-Smart</span>
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#2ed573', marginTop: '2px' }}>-3.4 kg CO₂</div>
-                      </div>
-                      <div
-                        onClick={() => setRouteMode('emergency')}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '6px',
-                          border: routeMode === 'emergency' ? '1.5px solid #ff4757' : '1px solid rgba(255, 255, 255, 0.1)',
-                          background: routeMode === 'emergency' ? 'rgba(255, 71, 87, 0.18)' : 'rgba(255, 255, 255, 0.02)',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
-                          <span>Code Red</span>
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#ff4757', marginTop: '2px' }}>Emergency Siren</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Field Notes / Gate Codes */}
-                  <div style={{ marginBottom: '14px' }}>
-                    <span className="modal-label" style={{ marginBottom: '6px' }}>Dispatcher Field Instructions</span>
-                    <input
-                      type="text"
-                      placeholder="e.g. Visitor Gate 2. Inform security for Tower B. Call customer 5 mins prior."
-                      value={gateNotes}
-                      onChange={(e) => setGateNotes(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px',
-                        background: 'rgba(255, 255, 255, 0.04)',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                        borderRadius: '6px',
-                        color: '#fff',
-                        fontSize: '12.5px',
-                        outline: 'none',
-                      }}
-                    />
-                  </div>
-
-                  {/* Customer Notifications */}
-                  <div style={{ marginBottom: '18px' }}>
-                    <button
-                      type="button"
-                      className="btn-whatsapp-ping"
-                      style={{ width: '100%', padding: '10px', borderRadius: '6px', fontSize: '12px' }}
-                      onClick={() => {
-                        const tech = dispatchTech || 'Satou Kenji';
-                        const text = `Hello from CyberHub Service! Your certified technician ${tech} is on the way for Order #${activeDispatchOrder.id}. Live GPS tracking link: https://cyberhub.my/live/${activeDispatchOrder.id}`;
-                        alert(`WhatsApp Automated Notification Sent to Client at ${activeDispatchOrder.location}:\n\n"${text}"`);
-                      }}
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                      </svg>
-                      Ping Customer Live ETA Link via WhatsApp
-                    </button>
-                  </div>
-
-                  {/* Footer Buttons */}
-                  <div className="modal-footer" style={{ marginTop: '16px' }}>
-                    <button
-                      type="button"
-                      className="btn-cancel"
-                      onClick={() => setActiveDispatchOrder(null)}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-dispatch"
-                      disabled={isDispatching}
-                      onClick={() => handleConfirmDispatch(activeDispatchOrder.id)}
-                      style={{ minWidth: '170px' }}
-                    >
-                      {isDispatching ? (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <svg className="ch-spinner" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="2" x2="12" y2="6" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" /><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" /><line x1="2" y1="12" x2="6" y2="12" /><line x1="18" y1="12" x2="22" y2="12" /><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" /><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" /></svg>
-                          Transmitting Route...
-                        </span>
-                      ) : (
-                        'Confirm Smart Dispatch'
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 5. Dedicated Live GPS Fleet Tracking & Telemetry Console */}
-      {activeLiveTrackOrder && (
-        <div className="dispatch-modal-overlay show" id="liveTrackModal" onClick={() => setActiveLiveTrackOrder(null)}>
-          <div
-            className="dispatch-modal live-tracking-modal"
-            style={{ maxWidth: '780px', width: '95%', maxHeight: '92vh', overflowY: 'auto' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '30px', height: '30px', borderRadius: '6px', background: 'rgba(52, 152, 219, 0.2)', border: '1px solid #3498db', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38bdf8' }}>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="22" y1="12" x2="18" y2="12" />
-                    <line x1="6" y1="12" x2="2" y2="12" />
-                    <line x1="12" y1="6" x2="12" y2="2" />
-                    <line x1="12" y1="22" x2="12" y2="18" />
-                    <circle cx="12" cy="3" r="1" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h3 style={{ margin: 0, fontSize: '16px', color: '#fff' }}>Live Fleet GPS Radar</h3>
-                    <span className="order-id" style={{ fontSize: '12px' }}>#{activeLiveTrackOrder.id}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#2ed573', display: 'inline-block', boxShadow: '0 0 8px #2ed573' }} />
-                    <span style={{ fontSize: '11px', color: '#2ed573', fontWeight: 600 }}>5G Real-Time Telemetry Active • 14 Satellites Locked</span>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setActiveLiveTrackOrder(null)}
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="modal-body">
-              {/* Interactive Google Maps Frame with Radar HUD */}
-              <div style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(52, 152, 219, 0.35)', marginBottom: '14px', background: '#01081f' }}>
-                <iframe
-                  src={`https://maps.google.com/maps?q=${encodeURIComponent((activeLiveTrackOrder.location || 'Klang Valley') + ', Malaysia')}&t=${radarMapType === 'satellite' ? 'k' : ''}&z=14&ie=UTF8&iwloc=&output=embed`}
-                  loading="lazy"
-                  title="Google Maps Fleet Tracking"
-                  style={{ width: '100%', height: '320px', border: 0, display: 'block' }}
-                />
-
-                {/* Floating Radar Telemetry HUD Bar */}
-                <div style={{
-                  position: 'absolute',
-                  top: '10px',
-                  left: '10px',
-                  right: '10px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: 'rgba(1, 8, 31, 0.88)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(52, 152, 219, 0.4)',
-                  borderRadius: '6px',
-                  padding: '6px 12px',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#e2e8f0' }}>
-                    <span style={{ color: '#38bdf8', fontWeight: 700 }}>GPS LOCK:</span>
-                    <span>3.1412° N, 101.6881° E</span>
-                    <span style={{ color: '#64748b' }}>•</span>
-                    <span style={{ color: '#2ed573' }}>Federal Highway (North-West)</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '4px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setRadarMapType('roadmap')}
-                      style={{
-                        padding: '3px 8px',
-                        fontSize: '10.5px',
-                        borderRadius: '4px',
-                        border: '1px solid rgba(255, 255, 255, 0.15)',
-                        background: radarMapType === 'roadmap' ? '#38bdf8' : 'rgba(255, 255, 255, 0.05)',
-                        color: radarMapType === 'roadmap' ? '#01081f' : '#fff',
-                        cursor: 'pointer',
-                        fontWeight: 700,
-                      }}
-                    >
-                      Roadmap
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRadarMapType('satellite')}
-                      style={{
-                        padding: '3px 8px',
-                        fontSize: '10.5px',
-                        borderRadius: '4px',
-                        border: '1px solid rgba(255, 255, 255, 0.15)',
-                        background: radarMapType === 'satellite' ? '#38bdf8' : 'rgba(255, 255, 255, 0.05)',
-                        color: radarMapType === 'satellite' ? '#01081f' : '#fff',
-                        cursor: 'pointer',
-                        fontWeight: 700,
-                      }}
-                    >
-                      Satellite
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4-Card Live Telemetry Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '14px' }}>
-                <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '10px' }}>
-                  <span style={{ fontSize: '10px', color: '#9ca3af', textTransform: 'uppercase', fontWeight: 700 }}>Live Speed</span>
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#38bdf8', marginTop: '2px' }}>
-                    {liveSpeed} <span style={{ fontSize: '11px', color: '#9ca3af' }}>km/h</span>
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#2ed573', marginTop: '2px' }}>● OBD-II Telemetry OK</div>
-                </div>
-
-                <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '10px' }}>
-                  <span style={{ fontSize: '10px', color: '#9ca3af', textTransform: 'uppercase', fontWeight: 700 }}>Dynamic ETA</span>
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#2ed573', marginTop: '2px' }}>
-                    {liveEta} <span style={{ fontSize: '11px', color: '#9ca3af' }}>mins</span>
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '2px' }}>Est. Arrival 10:48 AM</div>
-                </div>
-
-                <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '10px' }}>
-                  <span style={{ fontSize: '10px', color: '#9ca3af', textTransform: 'uppercase', fontWeight: 700 }}>Distance Traveled</span>
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#ff8c2b', marginTop: '2px' }}>
-                    4.8 <span style={{ fontSize: '11px', color: '#9ca3af' }}>/ 14.5 km</span>
-                  </div>
-                  <div style={{ width: '100%', height: '4px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '2px', marginTop: '6px', overflow: 'hidden' }}>
-                    <div style={{ width: `${liveProgress}%`, height: '100%', background: '#ff8c2b', borderRadius: '2px', transition: 'width 0.5s ease' }} />
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '10px' }}>
-                  <span style={{ fontSize: '10px', color: '#9ca3af', textTransform: 'uppercase', fontWeight: 700 }}>Traffic & Fuel</span>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: '#fff', marginTop: '4px' }}>
-                    Optimal Flow
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#38bdf8', marginTop: '4px' }}>Battery 94% • Van-04</div>
-                </div>
-              </div>
-
-              {/* Assigned Technician & Direct Communications Bar */}
-              <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 115, 0, 0.25)', borderRadius: '8px', padding: '12px 14px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <img
-                    src={activeLiveTrackOrder.matchedTechAvatar || '/logo1.png'}
-                    alt="Tech"
-                    style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #ff7300' }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#fff' }}>
-                      {activeLiveTrackOrder.matchedTech || activeLiveTrackOrder.assignedTech || 'Satou Kenji'}
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                      Toyota HiAce Service Van • Destination: <span style={{ color: '#38bdf8' }}>{activeLiveTrackOrder.location}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Instant Communications Button Suite */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={handleAudioPing}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '11.5px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: audioPinging ? '#ff7300' : 'rgba(255, 115, 0, 0.18)',
-                      border: '1px solid #ff7300',
-                      color: audioPinging ? '#01081f' : '#ff7300',
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      transition: 'all 0.15s ease',
-                    }}
-                    title="Send acoustic radar chime to vehicle terminal"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    </svg>
-                    {audioPinging ? 'Pinging...' : 'Audio Ping'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const rawTech = activeLiveTrackOrder.matchedTech || activeLiveTrackOrder.assignedTech;
-                      const techName = (!rawTech || /auto[- ]?dispatched/i.test(rawTech)) ? 'Satou Kenji' : rawTech;
-                      openChatWithTech({
-                        code: activeLiveTrackOrder.matchedTechCode || 'T-001',
-                        name: techName,
-                        avatar: activeLiveTrackOrder.matchedTechAvatar,
-                        zone: activeLiveTrackOrder.matchedTechZone || activeLiveTrackOrder.location,
-                      });
-                    }}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '11.5px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: 'rgba(56, 189, 248, 0.15)',
-                      border: '1px solid #38bdf8',
-                      color: '#38bdf8',
-                      fontWeight: 600,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                    }}
-                    title="Open AES-256 Encrypted Radio Chat"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    Chat
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const rawTech = activeLiveTrackOrder.matchedTech || activeLiveTrackOrder.assignedTech;
-                      const techName = (!rawTech || /auto[- ]?dispatched/i.test(rawTech)) ? 'Satou Kenji' : rawTech;
-                      startCall({ name: techName, code: activeLiveTrackOrder.matchedTechCode || 'T-001' }, 'audio');
-                    }}
-                    style={{
-                      padding: '6px 10px',
-                      fontSize: '11.5px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: 'rgba(46, 213, 115, 0.15)',
-                      border: '1px solid #2ed573',
-                      color: '#2ed573',
-                      fontWeight: 600,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                    }}
-                    title="WebRTC Voice Call"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                    </svg>
-                    Call
-                  </button>
-                </div>
-              </div>
-
-              {/* Mission Progression Controls */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    type="button"
-                    style={{
-                      padding: '8px 14px',
-                      fontSize: '12px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: 'rgba(56, 189, 248, 0.18)',
-                      border: '1px solid #38bdf8',
-                      color: '#38bdf8',
-                      fontWeight: 600,
-                    }}
-                    onClick={() => {
-                      updateOrder(activeLiveTrackOrder.id, { status: 'ON_JOB' });
-                      alert(`✓ Order #${activeLiveTrackOrder.id} marked as ARRIVED ON-SITE. Diagnostic session logged.`);
-                      setActiveLiveTrackOrder((prev) => ({ ...prev, status: 'ON_JOB' }));
-                    }}
-                  >
-                    Mark Arrived On-Site
-                  </button>
-                  <button
-                    type="button"
-                    style={{
-                      padding: '8px 14px',
-                      fontSize: '12px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: 'rgba(46, 213, 115, 0.18)',
-                      border: '1px solid #2ed573',
-                      color: '#2ed573',
-                      fontWeight: 600,
-                    }}
-                    onClick={() => {
-                      updateOrder(activeLiveTrackOrder.id, { status: 'COMPLETED' });
-                      alert(`✓ Order #${activeLiveTrackOrder.id} marked as COMPLETED.`);
-                      setActiveLiveTrackOrder(null);
-                    }}
-                  >
-                    Mark Job Completed
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="btn-cancel"
-                  onClick={() => setActiveLiveTrackOrder(null)}
-                >
-                  Close Radar
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {activeDispatchOrder && <div className="dispatch-modal-overlay show">
+        <section className="dispatch-modal ch-crud-modal" role="dialog" aria-label="Assign technician">
+          <header className="modal-header"><h2>Assign technician</h2></header>
+          <p>{activeDispatchOrder.id} &middot; {activeDispatchOrder.customer}</p>
+          <label>Technician <select className="ch-select" value={dispatchTech} onChange={(event) => setDispatchTech(event.target.value)}>
+            <option value="">Select a technician</option>
+            {technicians.map((tech) => <option key={tech.code} value={tech.code}>{tech.name} ({tech.code})</option>)}
+          </select></label>
+          {saveError && <p role="alert">{saveError}</p>}
+          <footer className="modal-footer"><button onClick={() => setActiveDispatchOrder(null)}>Cancel</button>
+            <button className="btn-dispatch" disabled={saving || !dispatchTech} onClick={handleConfirmDispatch}>Confirm assignment</button></footer>
+        </section></div>}
+      {selectedDispatchOrder && <div className="dispatch-modal-overlay show">
+        <section className="dispatch-modal ch-crud-modal" role="dialog" aria-label="Dispatch details">
+          <h2>Dispatch details</h2><p>{selectedDispatchOrder.id} &middot; {selectedDispatchOrder.status}</p>
+          <p>Technician: {selectedDispatchOrder.matchedTech || selectedDispatchOrder.assignedTech || 'Unassigned'}</p>
+          {selectedDispatchOrder.location && <p>Service address: {selectedDispatchOrder.location}</p>}
+          {selectedDispatchOrder.dispatchNotes && <p>{selectedDispatchOrder.dispatchNotes}</p>}
+          <button onClick={() => setSelectedDispatchOrder(null)}>Close</button>
+        </section></div>}
 
       {/* 6. Order Edit Modal (CyberHub Old Layout) */}
       {editingOrder && (
@@ -1798,13 +1027,7 @@ const SmartOrders = () => {
               <div className="modal-grid ch-form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="ch-form-group">
                   <span className="modal-label">Customer Name</span>
-                  <input
-                    type="text"
-                    className="ch-input"
-                    value={editingOrder.customer || ''}
-                    onChange={(e) => setEditingOrder({ ...editingOrder, customer: e.target.value })}
-                    required
-                  />
+                  <OrderCustomerInput order={editingOrder} onChange={setEditingOrder} />
                 </div>
                 <div className="ch-form-group">
                   <span className="modal-label">Urgency Level</span>
@@ -1891,8 +1114,9 @@ const SmartOrders = () => {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">
-                  Save to Supabase
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">
+                  Add
                 </button>
               </div>
             </form>
@@ -1935,21 +1159,13 @@ const SmartOrders = () => {
             </div>
             <form onSubmit={handleSubmitAddOrder} className="modal-body ch-crud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <p className="modal-order-tag" style={{ margin: 0 }}>#{newOrder.id}</p>
                 <span className="status-pill active" style={{ fontSize: '11px' }}>NEW WORK ORDER</span>
               </div>
 
               <div className="modal-grid ch-form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="ch-form-group">
                   <span className="modal-label">Customer Name</span>
-                  <input
-                    type="text"
-                    className="ch-input"
-                    placeholder="e.g. Sarah Jenkins"
-                    value={newOrder.customer}
-                    onChange={(e) => setNewOrder({ ...newOrder, customer: e.target.value })}
-                    required
-                  />
+                  <OrderCustomerInput order={newOrder} onChange={setNewOrder} />
                 </div>
                 <div className="ch-form-group">
                   <span className="modal-label">Urgency Level</span>
@@ -2052,7 +1268,8 @@ const SmartOrders = () => {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">
                   + Create Order
                 </button>
               </div>
@@ -2114,12 +1331,17 @@ const SmartOrders = () => {
         isOpen={Boolean(selectedDuplicate)}
         finding={selectedDuplicate}
         onClose={() => setSelectedDuplicate(null)}
-        onResolve={(finding, action) => {
+        onResolve={async (finding, action) => {
           if (action === 'link_and_cancel') {
-            updateOrder(finding.orderA.id, {
+            try {
+              await updateOrder(finding.orderA.id, {
               status: 'CANCELLED',
               cancellationReason: `Duplicate of ORD-${finding.orderB.id}`,
-            });
+              });
+            } catch (error) {
+              alert(error.message);
+              return;
+            }
           }
           setSelectedDuplicate(null);
         }}

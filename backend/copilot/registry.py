@@ -17,7 +17,7 @@ READABLE = {
     },
     "job_assignments": {
         "select": "id,assignment_status,offered_at,responded_at,distance_km,"
-                  "technician_profiles(employee_code),repair_requests(booking_number)",
+                  "technician_id,repair_requests(booking_number)",
         "order": "offered_at", "desc": True,
     },
     "invoices": {
@@ -30,7 +30,7 @@ READABLE = {
         "order": "created_at", "desc": True,
     },
     "certifications": {
-        "select": "id,title,issuer,verification_status,expires_on,technician_profiles(employee_code)",
+        "select": "id,title,issuer,verification_status,expires_on,technician_id",
         "order": "expires_on",
     },
     "ai_assessments": {

@@ -296,7 +296,7 @@ if (analyticsFilterSystem) {
         match = /kitchen|blender|toaster|fan|purifier|hepa|vacuum|cleaner/i.test(text);
       } else if (activeMain === 'electronics') {
         match = /tv|television|home theater|audio|receiver/i.test(text);
-      }
+      }-
 
       row.style.display = match ? '' : 'none';
     });

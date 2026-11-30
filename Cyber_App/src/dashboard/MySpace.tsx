@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import Avatar from '../profile/Avatar'
 import { Pressable, StyleSheet, Text, View } from '../appearance/primitives'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -5,6 +6,8 @@ import Svg, { Path } from '../appearance/graphics'
 import { GlassCard } from '../shared/Glass'
 import type { Account } from '../auth/AuthProvider'
 import { Button, Message } from '../shared/ui'
+import MembershipModal from '../membership/MembershipModal'
+import { supabase } from '../../lib/supabase'
 
 const icons = {
   appliance: 'M5 3h14v18H5z M5 9h14 M8 6h1 M8 12v3',
@@ -21,25 +24,67 @@ function Row({ icon, title, subtitle, onPress, badge, disabled }: { icon: keyof 
     {!!badge && <Text style={s.badge}>{badge}</Text>}<Text style={s.arrow}>›</Text>
   </Pressable>
 }
-export default function MySpace({ account, email, counts, unread, pushStatus, signingOut, onAuth, onAppliances, onRepairs, onRecords, onNotifications, onPermissions, onPushSetup, onSignOut, onEditProfile, onSettings, onAbout }: {
+export default function MySpace({ account, email, counts, unread, pushStatus, signingOut, onAuth, onAppliances, onRepairs, onRecords, onNotifications, onPermissions, onPushSetup, onSignOut, onEditProfile, onSettings, onAbout, onMembership }: {
   account: Account | null; email?: string; counts: { appliances: number; repairs: number; records: number }; unread: number; pushStatus: string; signingOut: boolean;
-  onAbout: () => void; onSettings: () => void; onAuth: () => void; onAppliances: () => void; onRepairs: () => void; onRecords: () => void; onNotifications: () => void; onPermissions: () => void; onPushSetup: () => void; onSignOut: () => void; onEditProfile: () => void
+  onAbout: () => void; onMembership?: () => void; onSettings: () => void; onAuth: () => void; onAppliances: () => void; onRepairs: () => void; onRecords: () => void; onNotifications: () => void; onPermissions: () => void; onPushSetup: () => void; onSignOut: () => void; onEditProfile: () => void
 }) {
   const name = account?.fullName || (account ? 'CyberHub member' : 'Make yourself at home')
   const initials = account ? name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() : 'CH'
+  const [membershipOpen, setMembershipOpen] = useState(false)
+  const [currentTier, setCurrentTier] = useState('member')
+
+  useEffect(() => {
+    if (!account || account.role === 'technician') return
+    const apiBase = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '')
+    if (!apiBase) return
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession()
+        const token = data.session?.access_token
+        if (!token) return
+        const res = await fetch(`${apiBase}/api/membership/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const json = await res.json()
+          if (json?.tier?.id) setCurrentTier(json.tier.id)
+        }
+      } catch {
+        // Keep default member tier if offline
+      }
+    })()
+  }, [account?.id, account?.role])
   return <View>
     <Pressable accessibilityRole="button" accessibilityLabel={account ? "View your profile" : "Sign in to manage your profile"} onPress={account ? onEditProfile : onAuth} style={({ pressed }) => [pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}><GlassCard style={s.card}>
       <LinearGradient pointerEvents="none" colors={['#FFB65022', '#467CDF20', '#192D4700']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={s.cardHeader}><Text style={s.kicker}>CYBERHUB / MY SPACE</Text><Text style={s.editLabel}>{account ? "View profile  ↗" : "Join us  ↗"}</Text></View>
-      <View style={s.identity}><Avatar path={account?.avatarPath} name={name} size={66} /><View style={{ flex: 1 }}><Text translateCopy={!account?.fullName} style={s.name}>{name}</Text><Text translateCopy={!account} style={s.email}>{account ? email : 'Your home care, connected.'}</Text><View style={s.role}><Text style={s.roleText}>{account?.role === 'technician' ? 'TECHNICIAN' : account ? 'HOME MEMBER' : 'GUEST PREVIEW'}</Text></View></View></View>
+      <View style={s.identity}><Avatar path={account?.avatarPath} name={name} size={66} /><View style={{ flex: 1 }}><Text translateCopy={!account?.fullName} style={s.name}>{name}</Text><Text translateCopy={!account} style={s.email}>{account ? email : 'Your home care, connected.'}</Text><View style={s.role}><Text style={s.roleText}>{account?.role === 'technician' ? 'TECHNICIAN' : (account?.role === 'admin' ? 'ADMINISTRATOR' : account ? 'HOME MEMBER' : 'GUEST PREVIEW')}</Text></View></View></View>
       {account ? <View style={s.stats}>{[{ value: counts.appliances, label: 'Appliances' }, { value: counts.repairs, label: account.role === 'technician' ? 'Jobs' : 'Repairs' }].map(item => <View key={item.label} style={s.stat}><Text style={s.number}>{item.value}</Text><Text style={s.statLabel}>{item.label}</Text></View>)}</View> : <Text style={s.guestAction}>Sign in / Register  →</Text>}
     </GlassCard></Pressable>
     <Text style={s.groupLabel}>YOUR HOME & SERVICE</Text>
     <GlassCard style={s.list}>
       <Row icon="appliance" title="My appliances" subtitle="Your appliances and their details" onPress={onAppliances} />
       <Row icon="repair" title={account?.role === 'technician' ? 'Assigned jobs' : 'My repairs'} subtitle={account?.role === 'technician' ? 'Work assigned by your administrator' : 'Requests, progress and service history'} onPress={onRepairs} />
+      {account?.role !== 'technician' && (
+        <Row
+          icon="records"
+          title="Membership & Plans"
+          subtitle="View your care plan, benefits, and subscribe"
+          badge={currentTier.toUpperCase()}
+          onPress={() => {
+            if (onMembership) onMembership();
+            else setMembershipOpen(true);
+          }}
+        />
+      )}
       <>{account?.role === 'technician' && <Row icon="records" title="Work records" subtitle="Notes and issues, saved to your account" onPress={onRecords} />}</>
     </GlassCard>
+    <MembershipModal
+      visible={membershipOpen}
+      onClose={() => setMembershipOpen(false)}
+      currentTierId={currentTier}
+      onSubscribed={(tierId) => setCurrentTier(tierId)}
+    />
     <Text style={s.groupLabel}>PREFERENCES & ACCOUNT</Text>
     <GlassCard style={s.list}>
       <Row icon="privacy" title="Settings" subtitle="App permissions and preferences" onPress={onSettings} />

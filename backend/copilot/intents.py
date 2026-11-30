@@ -3,7 +3,7 @@ import re
 from typing import Optional, Tuple
 
 SKU = r"(prt-\d{3,4})"
-TECH = r"\b(t-\d{3,4}|tech-\d{2,4})\b"
+TECH = r"\b((?:tech|t)-[a-z0-9]+(?:-[a-z0-9]+)*)\b"
 ORDER = r"\b(ord-\d{3,6}|ch-[a-z0-9]{3,})\b"
 NUM = r"(\d+(?:\.\d+)?)"
 
@@ -83,7 +83,7 @@ def _parse_add_technician(t: str) -> Optional[Call]:
         phone = PHONE.search(t.replace(email.group(0), "") if email else t)
         name = EMAIL.sub("", raw)
         # Split on attribute keywords or delimiters, but do NOT split on bare "with"
-        name = re.split(r"[,;(]|\bemail\b|\bphone\b|\bwith\s+(?:phone|email|specialt|cert|exp|default|random|status|years?)\b|\bin\b|\bat\b|\bfor\b", name, flags=re.I)[0]
+        name = re.split(r"[,;(]|\b(?:specialty|zone|certifications|status)\s*(?:to|:|=)|\bemail\b|\bphone\b|\bwith\s+(?:phone|email|specialt|cert|exp|default|random|status|years?)\b|\bin\b|\bat\b|\bfor\b", name, flags=re.I)[0]
         # Remove trailing "with random" or "with default"
         name = re.sub(r"\bwith\s+(?:random|default|auto).*$", "", name, flags=re.I)
         name = re.sub(r"^(?:named|called|someone|somebody|new|a|an|the|person)\s+", "", name, flags=re.I)
@@ -97,7 +97,7 @@ def _parse_add_technician(t: str) -> Optional[Call]:
         # Check if the extracted string is an employee code/ID (e.g. T-102, TECH-01) rather than a person's name
         low_name = name.lower().strip()
         is_id = bool("technician (" in low_name or re.search(r"^(?:tech(?:nician)?[\s_-]*\d*|t[\s_-]*\d+|\d+)$", low_name) or low_name.startswith("t-") or low_name.startswith("tech-") or low_name.isdigit())
-        args = {"full_name": "" if is_id else (name.title() if name else ""), "email": email.group(0) if email else "", "context": t}
+        args = {"full_name": "" if is_id else (name if name else ""), "email": email.group(0) if email else "", "context": t}
         if is_id:
             args["employee_code"] = name.upper().replace(" ", "")
         if phone:
@@ -108,12 +108,57 @@ def _parse_add_technician(t: str) -> Optional[Call]:
     return None
 
 
+def _technician_fields(text: str) -> dict:
+    fields = {}
+    names = {"name": "full_name", "phone": "phone", "email": "email", "specialty": "specialty",
+             "zone": "zone", "certifications": "certifications", "status": "status"}
+    pattern = r"\b(" + "|".join(names) + r")\s*(?:to\s+|is\s+|[:=]\s*)"
+    matches = list(re.finditer(pattern, text, re.I))
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        value = re.sub(r"(?:,\s*|\s+and\s*)$", "", text[match.end():end].strip()).strip()
+        if value:
+            fields[names[match.group(1).lower()]] = value
+    return fields
+
+
 def parse(text: str) -> Optional[Call]:
     t = expand_shortcuts(text).strip()
     low = t.lower()
 
+    # --- send chat message via copilot ---
+    msg_patterns = (
+        re.compile(r"^(?:send\s+(?:a\s+)?(?:chat\s+|message|msg)\s+to|message|msg)\s+(?P<recipient>.+?)\s*(?::|saying\b|that\b|-)\s*(?P<message>.+)$", re.I),
+        re.compile(r"^tell\s+(?P<recipient>.+?)\s+(?:to|that|:)\s*(?P<message>.+)$", re.I),
+    )
+    for rx in msg_patterns:
+        m = rx.match(t)
+        if m:
+            recipient = m.group("recipient").strip()
+            message = m.group("message").strip().strip('"\'')
+            if recipient and message:
+                return "send_chat_message", {"recipient": recipient, "message": message}
+
+    tech = re.search(TECH, t, re.I)
+    updating = re.search(r"\b(edit|update|change|set|mark|rename|make|put)\b", low)
+    if not tech and re.search(r"\b(delete|remove|edit|update)\s+(?:a\s+|the\s+)?technician\b", low):
+        return "edit_technician", {}
+    if tech and not re.search(r"\b(?:order|assign|dispatch)\b", low):
+        args = {"employee_code": tech.group(1).upper()}
+        if re.search(r"\b(delete|remove)\b", low):
+            return "delete_technician", args
+        if updating:
+            fields = _technician_fields(t)
+            args.update(fields)
+            if not fields:
+                status = re.search(r"\b(available|busy|offline|on[ _-]job|on[ _-]leave)\b", low)
+                if status:
+                    args["status"] = status.group(1)
+            return "edit_technician", args
+
     add_tech = _parse_add_technician(t)
     if add_tech:
+        add_tech[1].update(_technician_fields(t))
         return add_tech
 
     if re.fullmatch(r"(please )?undo( that| the last| last)?( change| edit)?\.?", low):

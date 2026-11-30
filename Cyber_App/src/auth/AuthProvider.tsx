@@ -3,10 +3,12 @@ import { AppState } from 'react-native'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
 import { setPushUser, unregisterPush } from '../notifications/push'
+import { accountRole } from './accountRole'
 import { withSessionTimeout } from './sessionRequest'
+import { resolveApiBase } from '../chat/mobileChat'
 import { accountDeletionEnabled, deletionStatus, type DeletionStatus, type DeletionConfirmation } from '../accountDeletion/api'
 
-export type Account = { id: string; fullName: string; role: 'user' | 'technician' | 'admin'; phone: string; avatarPath: string }
+export type Account = { id: string; fullName: string; role: 'user' | 'technician' | 'admin'; phone: string; avatarPath: string; employeeCode?: string }
 type AuthState = { session: Session | null; account: Account | null; deletion: DeletionStatus | null; deletionCompleted: boolean; restrictAccount: (result: DeletionConfirmation, completed?: boolean) => void; loading: boolean; error: string; reload: () => Promise<void>; applyProfile: (profile: { id: string; full_name: string | null; phone: string | null; avatar_path?: string | null }) => void; signOut: (options?: { skipPushCleanup?: boolean }) => Promise<void> }
 const Context = createContext<AuthState | null>(null)
 
@@ -39,16 +41,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
       // 1. Fetch profile and user roles safely
       let profileData: { id: string; full_name?: string | null; phone?: string | null; avatar_path?: string | null; account_status?: string | null } | null = null
+      let linkedCode = ''
       let rolesData: { role: string }[] = []
 
       try {
-        const [profileRes, rolesRes] = await withSessionTimeout(Promise.allSettled([
+        const [profileRes, rolesRes, linkedTechRes] = await withSessionTimeout(Promise.allSettled([
           supabase.from('profiles').select('id,full_name,phone,avatar_path,account_status').eq('id', next.user.id).maybeSingle(),
           supabase.from('user_roles').select('role').eq('user_id', next.user.id),
+          supabase.from('technician_profiles').select('employee_code').eq('user_id', next.user.id).maybeSingle(),
         ]))
         if (profileRes.status === 'fulfilled' && profileRes.value.data) {
           profileData = profileRes.value.data
         }
+        if (linkedTechRes.status === 'fulfilled') linkedCode = linkedTechRes.value.data?.employee_code?.trim().toUpperCase() || ''
         if (rolesRes.status === 'fulfilled' && rolesRes.value.data) {
           rolesData = rolesRes.value.data
         }
@@ -62,7 +67,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
           const upsertRes = await supabase.from('profiles').upsert({
             id: next.user.id,
             full_name: fallbackName,
-            email: next.user.email || null,
             phone: next.user.phone || '',
             account_status: 'active'
           }).select('id,full_name,phone,avatar_path,account_status').maybeSingle()
@@ -79,71 +83,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
         throw new Error('This account is not active. Contact support.')
       }
 
-      // 3. Resolve technician role and sync profile linking
-      const metaRole = meta.role
-      const metaCode = meta.employee_code ? String(meta.employee_code).trim().toUpperCase() : ''
-      let isTech = rolesData.some(item => item.role === 'technician')
-      const isAdmin = rolesData.some(item => item.role === 'admin' || item.role === 'branch_admin' || item.role === 'super_admin')
-
-      if (!isTech && !isAdmin) {
-        let techMatch: { id: number | string; employee_code?: string; user_id?: string | null } | null = null
-        if (metaCode) {
-          try {
-            const { data } = await supabase.from('technician_profiles').select('id, employee_code, user_id').ilike('employee_code', metaCode).maybeSingle()
-            if (data) techMatch = data
-          } catch {}
-        }
-        if (!techMatch && next.user.email) {
-          try {
-            const { data } = await supabase.from('technician_profiles').select('id, employee_code, user_id').ilike('email', next.user.email.trim()).maybeSingle()
-            if (data) techMatch = data
-          } catch {}
-        }
-
-        if (techMatch || metaRole === 'technician') {
-          isTech = true
-          // Link user_id to technician_profiles
-          try {
-            if (techMatch) {
-              if (techMatch.user_id !== next.user.id) {
-                await supabase.from('technician_profiles').update({ user_id: next.user.id, account_status: 'active' }).eq('id', techMatch.id)
-              }
-            } else if (metaRole === 'technician') {
-              const empCode = metaCode || `T-${next.user.id.slice(0, 4).toUpperCase()}`
-              await supabase.from('technician_profiles').upsert({
-                user_id: next.user.id,
-                employee_code: empCode,
-                full_name: profileData.full_name || 'Field Technician',
-                email: next.user.email,
-                phone: profileData.phone || '',
-                availability_status: 'available',
-                account_status: 'active',
-                specialty: 'HVAC & Appliance Specialist'
-              })
-            }
-          } catch {}
-
-          // Ensure user_roles has technician role
-          try {
-            await supabase.from('user_roles').upsert({
-              user_id: next.user.id,
-              role: 'technician'
-            })
-          } catch {}
-        } else if (rolesData.length === 0) {
-          try {
-            await supabase.from('user_roles').upsert({
-              user_id: next.user.id,
-              role: 'customer'
-            })
-          } catch {}
-        }
+      const role = accountRole(rolesData, linkedCode, next.user.app_metadata?.role)
+      if (role === 'user' && rolesData.length === 0) {
+        try {
+          await supabase.from('user_roles').upsert({ user_id: next.user.id, role: 'customer' })
+        } catch {}
       }
 
       if (request === version.current) {
         loadedUser.current = next.user.id
-        const role: 'user' | 'technician' | 'admin' = isTech ? 'technician' : (isAdmin ? 'admin' : 'user')
-        const updated: Account = { id: next.user.id, fullName: profileData.full_name || '', phone: profileData.phone || '', avatarPath: profileData.avatar_path || '', role }
+        const updated: Account = { id: next.user.id, fullName: profileData.full_name || '', phone: profileData.phone || '', avatarPath: profileData.avatar_path || '', role, employeeCode: linkedCode || undefined }
         setAccount(current => current && (Object.keys(updated) as (keyof Account)[]).every(key => current[key] === updated[key]) ? current : updated)
       }
     } catch (cause) {
@@ -171,6 +120,29 @@ export function AuthProvider({ children }: PropsWithChildren) {
     supabase.auth.startAutoRefresh()
     return () => { active = false; version.current++; data.subscription.unsubscribe(); listener.remove(); supabase.auth.stopAutoRefresh() }
   }, [load])
+  useEffect(() => {
+    const token = session?.access_token
+    if (!token || !account) return
+    const apiBase = resolveApiBase()
+    if (!apiBase) return
+    const ping = (offline = false) => {
+      void fetch(`${apiBase}/api/auth/heartbeat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ offline }),
+      }).catch(() => {})
+    }
+    ping(false)
+    const timer = setInterval(() => ping(false), 20000)
+    const sub = AppState.addEventListener('change', (state) => {
+      ping(state !== 'active')
+    })
+    return () => {
+      clearInterval(timer)
+      sub.remove()
+      ping(true)
+    }
+  }, [session?.access_token, account])
   const reload = useCallback(async () => {
     const request = ++version.current
     setLoading(true); setError('')

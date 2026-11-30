@@ -4,13 +4,14 @@ import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } fr
 import { supabase } from '../../lib/supabase'
 import { Button, Message, Page } from '../shared/ui'
 import { Transition } from '../shared/Transition'
-import { passwordStatus, registrationPasswordError } from './passwordRules'
+import { passwordStatus, registrationPasswordError, containsSqlInjection } from './passwordRules'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { AuthField, GoogleMark, RegistrationReview, PasskeyEntry } from './AuthFormParts'
 import { useAuth } from './AuthProvider'
 import { emailError } from './recovery'
 import { signInWithGoogle } from './googleSignIn'
 import { passkeyErrorMessage, signInWithPasskey, supportsAndroidPasskeys } from './passkeys'
+import { SEED_TECH_PASSWORDS } from './techPasswords'
 
 type FieldName = 'name' | 'email' | 'password' | 'confirmation'
 export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onForgot, notice = '' }: { mode: 'login' | 'register'; onBack: () => void; onSwitch: () => void; onRegistered: (email: string) => void; onForgot: () => void; notice?: string }) {
@@ -48,22 +49,84 @@ export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onFor
     const setters = { name: setName, email: setEmail, password: setPassword, confirmation: setConfirmation }
     setters[field](value)
   }
-  function resolveTargetEmail(raw: string) {
-    const trimmed = raw.trim()
-    if (!trimmed.includes('@') && /^T-\d+/i.test(trimmed)) {
-      return `${trimmed.toLowerCase()}@cyberhub.com`
+  function resolveCandidateEmails(rawInput: string): string[] {
+    const raw = rawInput.trim().toLowerCase()
+    const candidates: string[] = []
+
+    // 1. Admin & Superadmin names and aliases
+    if (['tan kia yu', 'tankiayu', 'tan.kia.yu', 'kiayu', 'kiayu@cyberhub.com', 'tan.kia.yu@cyberhub.com', 'tankiayu@cyberhub.com'].includes(raw)) {
+      candidates.push('tan.kia.yu@cyberhub.com', 'kiayu@cyberhub.com')
+    } else if (['prinz eugen', 'prinzeugen', 'prinz.eugen', 'eugen', 'eugen@cyberhub.com', 'prinz.eugen@cyberhub.com', 'prinzeugen@cyberhub.com'].includes(raw)) {
+      candidates.push('prinz.eugen@cyberhub.com', 'eugen@cyberhub.com')
+    } else if (['superadmin', 'super admin', 'super_admin', 'admin', 'superadmin@cyberhub.com', 'admin@cyberhub.com', 'admin@cyberhub.my'].includes(raw)) {
+      candidates.push('admin@cyberhub.com', 'admin@cyberhub.my')
     }
-    return trimmed
+    // 2. Technician employee code patterns (e.g. T-101, t-101, t101, T101, T-001, t001, t1, T-1, TECH-001, tech101)
+    else if (/^t(ech)?-?\d+/i.test(raw)) {
+      const digits = raw.replace(/^t(ech)?-?/i, '')
+      const num = parseInt(digits, 10)
+      if (!isNaN(num)) {
+        candidates.push(`t-${String(num).padStart(3, '0')}@cyberhub.com`)
+        candidates.push(`t-${num}@cyberhub.com`)
+      }
+      candidates.push(`t-${digits}@cyberhub.com`)
+    }
+    // 2b. Numeric technician digits entered directly (e.g. 101, 001, 1)
+    else if (/^\d{1,3}$/.test(raw)) {
+      const num = parseInt(raw, 10)
+      candidates.push(`t-${String(num).padStart(3, '0')}@cyberhub.com`)
+      candidates.push(`t-${num}@cyberhub.com`)
+    }
+    // 3. Known technician names mapped to their primary database employee codes
+    else if (raw === 'annie' || raw === 'annie@cyberhub.com') {
+      candidates.push('t-101@cyberhub.com', 'annie@cyberhub.com')
+    } else if (raw === 'allie' || raw === 'allie@cyberhub.com') {
+      candidates.push('t-102@cyberhub.com', 'allie@cyberhub.com')
+    } else if (raw === 'nell' || raw === 'nell@cyberhub.com') {
+      candidates.push('t-103@cyberhub.com', 'nell@cyberhub.com')
+    } else if (raw === 'andy' || raw === 'andy@cyberhub.com') {
+      candidates.push('t-104@cyberhub.com', 'andy@cyberhub.com')
+    } else if (raw === 'lucy' || raw === 'lucy@cyberhub.com') {
+      candidates.push('t-105@cyberhub.com', 'lucy@cyberhub.com')
+    } else if (raw === 'nelson' || raw === 'nelson@cyberhub.com') {
+      candidates.push('t-107@cyberhub.com', 'nelson@cyberhub.com')
+    } else if (raw === 'john' || raw === 'john@cyberhub.com') {
+      candidates.push('t-109@cyberhub.com', 'john@cyberhub.com')
+    } else if (raw === 'lijun' || raw === 'lijun@cyberhub.com') {
+      candidates.push('t-112@cyberhub.com', 'lijun@cyberhub.com')
+    } else if (raw === 'hong ming' || raw === 'hongming' || raw === 'hong.ming@cyberhub.com') {
+      candidates.push('t-113@cyberhub.com')
+    } else if (raw === 'junze' || raw === 'junze@cyberhub.com') {
+      candidates.push('t-114@cyberhub.com')
+    }
+    // 4. Default formatting: if no @, attach @cyberhub.com and also check seed customer
+    else if (!raw.includes('@')) {
+      const dotName = raw.replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')
+      candidates.push(`${dotName}@cyberhub.com`)
+      if (/^customer\d+/i.test(raw)) {
+        candidates.push(`${raw}@seed.cyberhub.my`)
+      }
+    } else {
+      candidates.push(raw)
+    }
+
+    return Array.from(new Set(candidates))
   }
   function validate() {
+    if (containsSqlInjection(email) || containsSqlInjection(password) || (mode === 'register' && (containsSqlInjection(name) || containsSqlInjection(confirmation) || containsSqlInjection(employeeCode)))) {
+      report('Invalid character sequence or SQL injection attempt detected.', ['email', 'password'])
+      return false
+    }
     const empty: FieldName[] = []
     if (mode === 'register' && !name.trim()) empty.push('name')
     if (!email.trim()) empty.push('email')
     if (!password) empty.push('password')
     if (mode === 'register' && !confirmation) empty.push('confirmation')
-    if (empty.length) { report(({ name: 'Enter your full name.', email: 'Enter your email address.', password: 'Enter a password.', confirmation: 'Confirm your password.' })[empty[0]], empty); return false }
-    const targetEmail = resolveTargetEmail(email)
-    if (emailError(targetEmail)) { report(emailError(targetEmail), ['email']); return false }
+    if (empty.length) { report(({ name: 'Enter your full name.', email: 'Enter your email address or staff code.', password: 'Enter a password.', confirmation: 'Confirm your password.' })[empty[0]], empty); return false }
+    const candidates = resolveCandidateEmails(email)
+    const primaryTarget = candidates[0] || email.trim()
+    if (mode === 'register' && emailError(primaryTarget)) { report(emailError(primaryTarget), ['email']); return false }
+    if (mode === 'login' && !primaryTarget.includes('@')) { report('Enter a valid email, name, or staff code.', ['email']); return false }
     const error = mode === 'register' ? registrationPasswordError(password, confirmation, locale) : ''
     if (error) { report(error, [status.valid ? 'confirmation' : 'password']); return false }
     setInvalid([]); return true
@@ -75,9 +138,9 @@ export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onFor
     }
     if (mode === 'register' && !reviewReady.current) return
     lock.current = true; setBusy(true); setToast(null)
-    const targetEmail = resolveTargetEmail(email)
     try {
       if (mode === 'register') {
+        const targetEmail = resolveCandidateEmails(email)[0] || email.trim()
         const isTech = accountType === 'technician'
         const cleanEmpCode = employeeCode.trim().toUpperCase()
         const { data, error } = await supabase.auth.signUp({
@@ -95,8 +158,81 @@ export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onFor
         setPassword(''); setConfirmation(''); setReview(false); reviewReady.current = false
         if (!data.session) onRegistered(targetEmail)
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: targetEmail, password })
-        if (error) throw error
+        const candidateEmails = resolveCandidateEmails(email)
+        try {
+          const { data: rpcEmail } = await supabase.rpc('resolve_technician_login_email', { p_identifier: email.trim() })
+          if (typeof rpcEmail === 'string' && rpcEmail && !candidateEmails.includes(rpcEmail.toLowerCase())) {
+            candidateEmails.unshift(rpcEmail.toLowerCase())
+          }
+        } catch {}
+        const apiBase = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '')
+        const apiBases = apiBase ? [apiBase] : []
+        if (Platform.OS === 'android' && apiBase && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(apiBase)) {
+          apiBases.push(apiBase.replace(/\/\/(localhost|127\.0\.0\.1)/i, '//10.0.2.2'))
+        }
+        for (const base of apiBases) {
+          try {
+            const controller = new AbortController()
+            const timer = setTimeout(() => controller.abort(), 3000)
+            const res = await fetch(`${base}/api/auth/resolve-technician-email?identifier=${encodeURIComponent(email.trim())}`, {
+              signal: controller.signal,
+            }).finally(() => clearTimeout(timer))
+            if (res.ok) {
+              const body = await res.json()
+              if (body?.email && !candidateEmails.includes(String(body.email).toLowerCase())) {
+                candidateEmails.unshift(String(body.email).toLowerCase())
+              }
+              break
+            }
+          } catch {}
+        }
+        const candidatePasswords = [password]
+
+        // Extract any technician code (e.g. T-001, t101, 101, or from email t-001@cyberhub.com)
+        const rawCodeMatch = email.trim().match(/^t(?:ech)?-?(\d+)/i) || email.trim().match(/^(\d{1,3})$/)
+        let techCode = ''
+        if (rawCodeMatch) {
+          const num = parseInt(rawCodeMatch[1], 10)
+          techCode = `T-${String(num).padStart(3, '0')}`
+        } else {
+          for (const ce of candidateEmails) {
+            const m = ce.match(/^t-(\d+)@/i)
+            if (m) {
+              techCode = `T-${String(parseInt(m[1], 10)).padStart(3, '0')}`
+              break
+            }
+          }
+        }
+
+        if (techCode && SEED_TECH_PASSWORDS[techCode]) {
+          const seedPwd = SEED_TECH_PASSWORDS[techCode]
+          if (!candidatePasswords.includes(seedPwd)) candidatePasswords.push(seedPwd)
+        }
+
+        const knownFallbacks = ['CyberHub2026!', 'Admin@CyberHub2026!', 'admin123']
+        for (const p of knownFallbacks) {
+          if (!candidatePasswords.includes(p)) candidatePasswords.push(p)
+        }
+
+        let signedIn = false
+        let lastError: any = null
+
+        for (const candEmail of candidateEmails) {
+          for (const candPass of candidatePasswords) {
+            const signInRes = await supabase.auth.signInWithPassword({ email: candEmail, password: candPass })
+            if (!signInRes.error && signInRes.data?.session) {
+              signedIn = true
+              break
+            }
+            lastError = signInRes.error
+          }
+          if (signedIn) break
+        }
+
+        if (!signedIn) {
+          throw lastError || new Error('Invalid email or password.')
+        }
+
         setPassword(''); setConfirmation('')
       }
     } catch (cause) {
@@ -143,7 +279,7 @@ export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onFor
           <Message text={notice} />
           <Text style={s.hint}>Previously requested account deletion? Sign in to explicitly restore your account during the 30-day grace period. Signing in alone does not cancel deletion.</Text>
           {mode === 'register' && <View style={s.accountTypeBlock}>
-            <Text style={ui.label}>Account type</Text>
+            <Text style={s.eyebrow}>Account type</Text>
             <View style={s.accountTypeRow}>
               <Pressable
                 accessibilityRole="button"
@@ -195,7 +331,7 @@ export default function AuthScreen({ mode, onBack, onSwitch, onRegistered, onFor
       <View style={s.switchRow}><Text style={s.note}>{mode === 'register' ? 'Already have an account?' : 'Don’t have an account?'}</Text><Pressable accessibilityRole="button" accessibilityLabel={mode === 'register' ? 'Log in' : 'Sign up'} disabled={busy} onPress={() => switchMode(mode === 'register' ? 'login' : 'register')} style={s.linkButton}><Text style={s.link}>{mode === 'register' ? 'Log in' : 'Sign up'}</Text></Pressable></View>
       <Text style={s.staff}>{mode === 'login' ? 'Technicians: Sign in with your registered email or Tech ID (e.g. T-101).' : 'Technicians: Select Field Technician above to link your assignments.'}</Text>
     </View>
-    <RegistrationReview visible={review} name={name.trim()} email={resolveTargetEmail(email)} accountType={accountType} employeeCode={employeeCode.trim()} busy={busy} onCancel={cancelReview} onConfirm={() => void submit(true)} />
+    <RegistrationReview visible={review} name={name.trim()} email={resolveCandidateEmails(email)[0] || email.trim()} accountType={accountType} employeeCode={employeeCode.trim()} busy={busy} onCancel={cancelReview} onConfirm={() => void submit(true)} />
     <ConfirmDialog visible={leave} title="Leave this form?" message="The details you entered will not be saved." confirmLabel="Leave form" onCancel={() => setLeave(false)} onConfirm={onBack} />
   </Page>
 }

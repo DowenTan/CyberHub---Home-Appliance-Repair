@@ -27,3 +27,8 @@ supabase: Client = create_client(URL, KEY)
 def get_db() -> Client:
     """Return the initialized Supabase client singleton."""
     return supabase
+
+
+def get_admin_client() -> Client:
+    """Return a dedicated Supabase client instance with the service role key for administrative tasks."""
+    return create_client(URL, KEY)

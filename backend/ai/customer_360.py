@@ -144,7 +144,7 @@ def compute_customer_facts(
         open_orders = 1
 
     return {
-        "customer_id": str(customer_raw.get("id", f"CUST-{abs(hash(full_name)) % 10000:04d}")),
+        "customer_id": str(customer_raw.get("id", f"C-{abs(hash(full_name)) % 10000:04d}")),
         "first_name": first_name,
         "customer_since": customer_raw.get("created_at", "2024-03-15")[:10],
         "lifetime_orders": lifetime_orders,

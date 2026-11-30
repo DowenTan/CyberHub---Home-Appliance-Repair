@@ -7,9 +7,25 @@ Provides:
 - POST /api/auth/audit: Client-side event logging for login, logout, and security events.
 """
 
+import logging
+import re
+import time
+from uuid import UUID
+from core.dashboard_accounts import hash_password, new_auth_account, saved_row, save_account_edits, update_credentials
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from core.database import supabase
+from core.database import supabase, get_admin_client
+
+logger = logging.getLogger("cyberhub.auth")
+
+
+def get_auth_admin():
+    admin = getattr(supabase.auth, "admin", None)
+    if admin is not None:
+        return admin
+    client = get_admin_client()
+    return getattr(client.auth, "admin", None)
 from core.security import (
     AuthenticatedUser,
     clear_roles_cache,
@@ -31,6 +47,11 @@ router = APIRouter(
     prefix="/api",
     tags=["Authentication & Staff"],
     dependencies=[Depends(current_user)],
+)
+
+public_router = APIRouter(
+    prefix="/api",
+    tags=["Authentication & Staff"],
 )
 
 
@@ -60,7 +81,7 @@ async def get_current_user_profile(user: AuthenticatedUser = Depends(current_use
     valid_branch_ids = [b for b in user.branch_ids if b]
     if valid_branch_ids:
         try:
-            b_res = supabase.table("branches").select("id, name, code, city").in_("id", valid_branch_ids).execute()
+            b_res = supabase.table("branches").select("id, name, code:branch_code, city").in_("id", valid_branch_ids).execute()
             branches_info = b_res.data or []
         except Exception:
             pass
@@ -101,50 +122,19 @@ async def invite_staff_user(
                 detail="Forbidden: You can only invite staff to your assigned branch",
             )
 
-    invited_user_id = None
-    try:
-        # 1. Trigger Supabase Admin Invite
-        admin_auth = getattr(supabase.auth, "admin", None)
-        if admin_auth and hasattr(admin_auth, "invite_user_by_email"):
-            invite_resp = admin_auth.invite_user_by_email(body.email, {
-                "data": {
-                    "full_name": body.full_name,
-                    "invited_by": user.id,
-                }
-            })
-            if hasattr(invite_resp, "user") and invite_resp.user:
-                invited_user_id = invite_resp.user.id
-            elif isinstance(invite_resp, dict) and "id" in invite_resp:
-                invited_user_id = invite_resp["id"]
-    except Exception as exc:
-        # In mock or test mode where admin auth client might be a mock
-        pass
-
-    if not invited_user_id:
-        import uuid
-        invited_user_id = str(uuid.uuid4())
-
-    # 2. Insert or update public.profiles
-    try:
-        supabase.table("profiles").upsert({
-            "id": invited_user_id,
-            "email": body.email,
-            "full_name": body.full_name,
-            "account_status": "active",
+    changes = body.model_dump(include={"full_name", "account_status", "role", "branch_id"})
+    raw_password = (body.password or "").strip() or secrets.token_urlsafe(24)
+    hashed = hash_password(raw_password)
+    with new_auth_account(get_auth_admin(), body.email, raw_password, body.full_name) as invited_user_id:
+        supabase.rpc("save_dashboard_staff", {
+            "p_id": invited_user_id, "p_original_role": "customer", "p_changes": changes
         }).execute()
-    except Exception:
-        pass
-
-    # 3. Insert public.user_roles assignment
-    try:
-        supabase.table("user_roles").upsert({
-            "user_id": invited_user_id,
-            "role": body.role,
-            "branch_id": body.branch_id,
-        }).execute()
-        clear_roles_cache(invited_user_id)
-    except Exception:
-        pass
+        try:
+            supabase.table("profiles").update({"password": hashed, "password_hash": hashed}).eq("id", invited_user_id).execute()
+        except Exception as exc:
+            if "password_hash" not in str(exc) and "password" not in str(exc):
+                raise
+    clear_roles_cache(invited_user_id)
 
     # 4. Audit Log
     client_ip = request.client.host if request.client else None
@@ -164,7 +154,7 @@ async def invite_staff_user(
 
     return {
         "success": True,
-        "message": f"Invitation sent to {body.email}",
+        "message": f"Account created for {body.email}",
         "user_id": invited_user_id,
         "role": body.role,
         "branch_id": body.branch_id,
@@ -176,16 +166,8 @@ async def list_branches(
     user: AuthenticatedUser = Depends(require_role("super_admin", "admin", "executive", "hr_manager")),
 ):
     """List operational branches."""
-    try:
-        res = supabase.table("branches").select("*").eq("is_active", True).order("name").execute()
-        branches = res.data or []
-    except Exception:
-        branches = [
-            {"id": "00000000-0000-0000-0000-000000000101", "name": "Kuala Lumpur Central HQ", "code": "KL-HQ", "city": "Kuala Lumpur"},
-            {"id": "00000000-0000-0000-0000-000000000102", "name": "Selangor Regional Hub", "code": "SEL-01", "city": "Petaling Jaya"},
-            {"id": "00000000-0000-0000-0000-000000000103", "name": "Penang Northern Branch", "code": "PNG-01", "city": "George Town"},
-            {"id": "00000000-0000-0000-0000-000000000104", "name": "Johor Southern Hub", "code": "JHR-01", "city": "Johor Bahru"},
-        ]
+    res = supabase.table("branches").select("id,name,code:branch_code,city").eq("is_active", True).order("name").execute()
+    branches = res.data or []
 
     # Filter branches if admin is branch-scoped
     if not user.is_super_admin and None not in user.branch_ids:
@@ -204,15 +186,19 @@ async def record_audit_event(
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
     actor_id = user.id if user else None
+    enriched = dict(body.details or {})
+    if user:
+        enriched.setdefault("actor_role", user.roles[0] if user.roles else ("super_admin" if user.is_super_admin else "admin"))
+        enriched.setdefault("actor_name", user.email or "Super Admin")
 
-    log_audit_event(
+    log_id = log_audit_event(
         event_type=body.event_type,
         actor_id=actor_id,
-        details=body.details,
+        details=enriched,
         ip_address=client_ip,
         user_agent=user_agent,
     )
-    return {"status": "recorded"}
+    return {"status": "recorded", "id": log_id}
 
 
 # =============================================================================
@@ -305,64 +291,33 @@ _MOCK_ADMIN_USERS = [
 async def list_admin_users(
     user: AuthenticatedUser = Depends(require_role("super_admin", "admin", "executive", "hr_manager")),
 ):
-    """Retrieve all administrative and staff personnel strictly from the database."""
-    try:
-        res = (
-            supabase.table("user_roles")
-            .select(
-                "user_id, role, branch_id, branches(name, city), profiles!user_roles_user_id_fkey(full_name, phone, account_status, created_at, updated_at)"
-            )
-            .in_("role", ["super_admin", "admin", "hr_manager", "executive"])
-            .execute()
-        )
-        if res.data:
-            auth_email_map = {}
-            try:
-                auth_users = supabase.auth.admin.list_users()
-                for u in auth_users:
-                    if getattr(u, "email", None):
-                        auth_email_map[str(u.id)] = u.email
-            except Exception as auth_err:
-                logger.warning(f"Could not fetch auth.users email map: {auth_err}")
-
-            formatted = []
-            seen_ids = set()
-            for row in res.data:
-                uid = str(row.get("user_id"))
-                if uid in seen_ids:
-                    continue
-                seen_ids.add(uid)
-
-                prof = row.get("profiles") or {}
-                branch = row.get("branches") or {}
-                raw_name = (prof.get("full_name") or "CyberHub Staff").strip()
-                real_email = auth_email_map.get(uid)
-                if not real_email:
-                    clean_slug = raw_name.lower().replace(" ", ".")
-                    real_email = f"{clean_slug}@cyberhub.com"
-
-                role = row.get("role") or "admin"
-                is_super = role == "super_admin"
-
-                formatted.append({
-                    "id": uid,
-                    "email": real_email,
-                    "full_name": raw_name,
-                    "role": role,
-                    "branch_id": row.get("branch_id"),
-                    "branch_name": branch.get("name") or "Kuala Lumpur Central HQ",
-                    "account_status": prof.get("account_status") or "active",
-                    "aal": "aal2" if is_super else "aal1",
-                    "mfa_enabled": is_super,
-                    "last_login_at": prof.get("updated_at") or prof.get("created_at"),
-                    "created_at": prof.get("created_at") or "2026-01-01T08:00:00Z",
-                })
-            return {"users": formatted}
-    except Exception as e:
-        logger.error(f"Error fetching admin users from DB: {e}")
-
-    # No mock data fallback - strictly database only
-    return {"users": []}
+    roles = supabase.table("user_roles").select(
+        "user_id,role,branch_id,branches(name),profiles!user_roles_user_id_fkey(full_name,account_status,created_at)"
+    ).in_("role", ["super_admin", "admin", "hr_manager", "executive", "logistics_partner"]).execute().data or []
+    auth_users = {}
+    if roles:
+        admin = get_auth_admin()
+        page = 1
+        while True:
+            batch = admin.list_users(page=page, per_page=200)
+            auth_users.update({str(account.id): account for account in batch})
+            if len(batch) < 200:
+                break
+            page += 1
+    records = []
+    for row in roles:
+        account = auth_users.get(row["user_id"])
+        profile = row.get("profiles") or {}
+        factors = getattr(account, "factors", None) or []
+        enrolled = any(getattr(factor, "status", None) == "verified" for factor in factors)
+        records.append({
+            "id": row["user_id"], "email": getattr(account, "email", None),
+            "full_name": profile.get("full_name"), "role": row["role"],
+            "branch_id": row.get("branch_id"), "branch_name": (row.get("branches") or {}).get("name"),
+            "account_status": profile.get("account_status"), "mfa_enabled": enrolled,
+            "last_login_at": getattr(account, "last_sign_in_at", None), "created_at": profile.get("created_at"),
+        })
+    return {"users": records}
 
 
 @router.patch("/admin/users/{user_id}")
@@ -372,278 +327,338 @@ async def update_admin_user(
     user: AuthenticatedUser = Depends(require_role("super_admin", "admin")),
     _mfa: AuthenticatedUser = Depends(require_mfa_write),
 ):
-    """Update staff role, branch assignment, or active status directly in database."""
-    if payload.role in ("super_admin", "admin") and not user.is_super_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: Only super_admin can assign administrative roles",
-        )
+    role_query = "role,branch_id,profiles!user_roles_user_id_fkey(full_name,account_status)"
+    roles = supabase.table("user_roles").select(role_query).eq("user_id", user_id).execute().data or []
+    staff = [row for row in roles if row["role"] not in ("customer", "technician")]
+    if not staff:
+        raise HTTPException(404, "Staff account not found")
+    role_priority = {"super_admin": 0, "admin": 1, "branch_admin": 2, "hr_manager": 3, "executive": 4, "logistics_partner": 5}
+    staff.sort(key=lambda r: role_priority.get(r["role"], 99))
+    original = staff[0]
+    if not user.is_super_admin:
+        if original["role"] in ("super_admin", "admin") or payload.role in ("super_admin", "admin"):
+            raise HTTPException(403, "Only a super administrator can edit administrative accounts")
+        if None not in user.branch_ids and (original["branch_id"] not in user.branch_ids or (
+            "branch_id" in payload.model_fields_set and payload.branch_id not in user.branch_ids
+        )):
+            raise HTTPException(403, "Select a staff member in your assigned branch")
 
-    try:
-        if payload.role:
-            supabase.table("user_roles").update({"role": payload.role}).eq("user_id", user_id).execute()
-        if payload.branch_id is not None:
-            supabase.table("user_roles").update({"branch_id": payload.branch_id}).eq("user_id", user_id).execute()
-        if payload.account_status:
-            supabase.table("profiles").update({"account_status": payload.account_status}).eq("id", user_id).execute()
+    original_values = {**original, **(original.get("profiles") or {})}
+    changes = {
+        key: value for key, value in payload.model_dump(exclude_unset=True, exclude={"email", "password"}).items()
+        if original_values.get(key) != value
+    }
+    if changes:
+        if "role" in changes and len(staff) > 1:
+            for extra in staff[1:]:
+                try:
+                    rem = supabase.table("user_roles").delete().eq("user_id", user_id).eq("role", extra["role"])
+                    rem = rem.is_("branch_id", "null") if extra["branch_id"] is None else rem.eq("branch_id", extra["branch_id"])
+                    rem.execute()
+                except Exception:
+                    pass
+        supabase.rpc("save_dashboard_staff", {
+            "p_id": user_id, "p_original_role": original["role"], "p_changes": changes
+        }).execute()
         clear_roles_cache(user_id)
-    except Exception as err:
-        logger.warning(f"Could not update admin in DB: {err}")
-
+    if payload.email or payload.password:
+        try:
+            update_credentials(get_auth_admin(), user_id, payload.model_dump(include={"email", "password"}))
+            if payload.password:
+                hashed = hash_password(payload.password)
+                supabase.table("profiles").update({"password": hashed, "password_hash": hashed}).eq("id", user_id).execute()
+        except HTTPException as exc:
+            if changes and exc.status_code == 422:
+                current_role = changes.get("role", original["role"])
+                rows = supabase.table("user_roles").select(role_query).eq("user_id", user_id).eq("role", current_role).execute().data
+                latest = {**rows[0], **(rows[0].get("profiles") or {})} if rows else {}
+                if any(latest.get(key) != value for key, value in changes.items()):
+                    raise HTTPException(409, "Staff details changed during the save. Refresh to see the current record.") from exc
+                supabase.rpc("save_dashboard_staff", {
+                    "p_id": user_id, "p_original_role": current_role,
+                    "p_changes": {key: original_values.get(key) for key in changes},
+                }).execute()
+                clear_roles_cache(user_id)
+            raise
     return {"success": True, "message": f"User {user_id} updated"}
+
+
+@router.delete("/admin/users/{user_id}")
+async def delete_admin_user(
+    user_id: str,
+    user: AuthenticatedUser = Depends(require_role("super_admin", "admin")),
+    _mfa: AuthenticatedUser = Depends(require_mfa_write),
+):
+    """Remove staff access while preserving the person's repair and billing history."""
+    if user.id == user_id:
+        raise HTTPException(409, "You cannot remove your own dashboard access.")
+    query = supabase.table("user_roles").select("role,branch_id").eq("user_id", user_id)
+    staff = [row for row in (query.execute().data or []) if row["role"] in
+             ("admin", "super_admin", "hr_manager", "executive", "logistics_partner")]
+    if not staff:
+        raise HTTPException(404, "Staff assignment not found")
+    if len(staff) != 1:
+        raise HTTPException(409, "Select a single staff assignment before removing access")
+    assignment = staff[0]
+    if not user.is_super_admin and (assignment["role"] in ("admin", "super_admin") or
+            (None not in user.branch_ids and assignment["branch_id"] not in user.branch_ids)):
+        raise HTTPException(403, "This staff assignment is outside your permissions")
+    removal = supabase.table("user_roles").delete().eq("user_id", user_id).eq("role", assignment["role"])
+    removal = removal.is_("branch_id", "null") if assignment["branch_id"] is None else removal.eq("branch_id", assignment["branch_id"])
+    saved_row(removal.execute(), missing=True)
+    clear_roles_cache(user_id)
+    return {"success": True, "message": "Staff access removed"}
 
 
 # =============================================================================
 # Customers CRM & Evaluation Directory
 # =============================================================================
 
-_MOCK_CUSTOMERS = [
-    {
-        "id": "CUST-1001",
-        "full_name": "Tan Kia Yu",
-        "email": "tany@gmail.com",
-        "phone": "+60 12-384 9102",
-        "city": "Mont Kiara, Kuala Lumpur",
-        "address": "12 Jalan Kiara 3, Mont Kiara, 50480 KL",
-        "total_orders": 5,
-        "total_spend": 1840.0,
-        "value_segment": "HIGH_VALUE",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": "active",
-        "last_active": "2026-11-19 14:10",
-        "created_at": "2026-02-14",
-    },
-    {
-        "id": "CUST-1002",
-        "full_name": "Aisyah binti Rahman",
-        "email": "aisyah.r@outlook.com",
-        "phone": "+60 17-293 8410",
-        "city": "Petaling Jaya, Selangor",
-        "address": "No. 42, Jalan SS2/72, 47300 Petaling Jaya",
-        "total_orders": 3,
-        "total_spend": 890.0,
-        "value_segment": "RETURNING",
-        "risk_evaluation": "POTENTIAL_RETURNING",
-        "account_status": "active",
-        "last_active": "2026-11-18 16:45",
-        "created_at": "2026-03-20",
-    },
-    {
-        "id": "CUST-1003",
-        "full_name": "Chong Wei Ming",
-        "email": "chongwm@gmail.com",
-        "phone": "+60 12-884 1920",
-        "city": "Subang Jaya, Selangor",
-        "address": "15, Jalan USJ 9/5Q, 47620 Subang Jaya",
-        "total_orders": 4,
-        "total_spend": 1420.0,
-        "value_segment": "HIGH_VALUE",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": "active",
-        "last_active": "2026-11-19 11:20",
-        "created_at": "2026-01-28",
-    },
-    {
-        "id": "CUST-1004",
-        "full_name": "David Raj",
-        "email": "d.raj@yahoo.com",
-        "phone": "+60 19-332 1099",
-        "city": "Georgetown, Penang",
-        "address": "88, Lebuh Bishop, 10200 George Town",
-        "total_orders": 1,
-        "total_spend": 165.0,
-        "value_segment": "STANDARD",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": "active",
-        "last_active": "2026-11-15 09:30",
-        "created_at": "2026-05-02",
-    },
-    {
-        "id": "CUST-1005",
-        "full_name": "Marcus Low",
-        "email": "low.marcus@gmail.com",
-        "phone": "+60 11-120 4882",
-        "city": "Johor Bahru, Johor",
-        "address": "12, Jalan Molek 1/10, Taman Molek, 81100 JB",
-        "total_orders": 2,
-        "total_spend": 520.0,
-        "value_segment": "RETURNING",
-        "risk_evaluation": "POTENTIAL_RETURNING",
-        "account_status": "active",
-        "last_active": "2026-11-16 18:10",
-        "created_at": "2026-04-14",
-    },
-    {
-        "id": "CUST-1006",
-        "full_name": "Siti Nurhaliza",
-        "email": "siti.nh@gmail.com",
-        "phone": "+60 13-902 4411",
-        "city": "Shah Alam, Selangor",
-        "address": "Block B-12, Vista Alam, Seksyen 14, 40000 Shah Alam",
-        "total_orders": 6,
-        "total_spend": 2350.0,
-        "value_segment": "HIGH_VALUE",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": "active",
-        "last_active": "2026-11-19 15:00",
-        "created_at": "2026-01-15",
-    },
-    {
-        "id": "CUST-1007",
-        "full_name": "Kevin Teoh",
-        "email": "kevin.t@hotmail.com",
-        "phone": "+60 16-772 3819",
-        "city": "Cyberjaya, Selangor",
-        "address": "Shaftsbury Square, 63000 Cyberjaya",
-        "total_orders": 1,
-        "total_spend": 140.0,
-        "value_segment": "STANDARD",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": "active",
-        "last_active": "2026-11-17 12:05",
-        "created_at": "2026-05-09",
-    },
-    {
-        "id": "CUST-1008",
-        "full_name": "Anonymous User",
-        "email": "anon998@tempmail.com",
-        "phone": "+60 10-000 0000",
-        "city": "Klang Valley, Malaysia",
-        "address": "Unverified Location",
-        "total_orders": 0,
-        "total_spend": 0.0,
-        "value_segment": "LOW_VALUE",
-        "risk_evaluation": "SCAM_FLAGGED",
-        "account_status": "suspended",
-        "last_active": "2026-11-10 03:22",
-        "created_at": "2026-11-10",
-    },
-]
+CUSTOMER_COLUMNS = (
+    "id,user_id,raw_id,name,full_name,email,phone,city,address,total_orders,total_spend,segment,value_segment,"
+    "risk_evaluation,status,account_status,last_active,created_at,updated_at"
+)
+
+
+def _customer_response(row):
+    record = {field: value for field, value in row.items() if field != "password"}
+    record["raw_id"] = row.get("user_id") or row.get("raw_id") or row["id"]
+    for alias, field in (("totalOrders","total_orders"), ("totalSpend","total_spend"),
+                         ("riskEvaluation","risk_evaluation"), ("lastActive","last_active"), ("createdAt","created_at")):
+        record[alias] = row.get(field)
+    return record
+
+
+def _customer_fields(payload, create=False):
+    data = payload.model_dump(exclude={"password"}, exclude_unset=not create, exclude_none=True)
+    if "email" in data:
+        data["email"] = data["email"].strip().lower()
+    for source, twin in (("full_name","name"), ("value_segment","segment"), ("account_status","status")):
+        if source in data:
+            data[twin] = data[source]
+    return data
+
+
+def _next_numeric_customer_id(uid: str) -> str:
+    try:
+        rows = supabase.table("customers").select("id").execute().data or []
+        used_nums = set()
+        for r in rows:
+            cid = str(r.get("id") or "").strip().upper()
+            if cid.startswith("C-") and cid[2:].isdigit():
+                n = int(cid[2:])
+                if n < 1000:
+                    used_nums.add(n)
+        next_num = 1
+        while next_num in used_nums:
+            next_num += 1
+        return f"C-{next_num:04d}"
+    except Exception:
+        numeric_fallback = (int(uid.replace("-", "")[:8], 16) % 9000) + 1000
+        return f"C-{numeric_fallback:04d}"
 
 
 @router.get("/admin/customers")
-async def list_customers(
-    user: AuthenticatedUser = Depends(require_role("super_admin", "admin", "executive")),
-):
-    """Retrieve customer list strictly from the database with service metrics."""
+async def list_customers(user: AuthenticatedUser = Depends(require_role("super_admin", "admin", "executive"))):
     try:
-        res = (
-            supabase.table("profiles")
-            .select("id, full_name, phone, home_address, account_status, created_at, updated_at")
-            .execute()
-        )
-        if res.data is not None:
-            auth_email_map = {}
-            try:
-                auth_users = supabase.auth.admin.list_users()
-                for u in auth_users:
-                    if getattr(u, "email", None):
-                        auth_email_map[str(u.id)] = u.email
-            except Exception:
-                pass
+        rows = supabase.table("customers").select(
+            f"{CUSTOMER_COLUMNS},membership_tier,membership_status,billing_cycle,auto_renew,intake_notes"
+        ).order("created_at", desc=True).execute().data or []
+    except Exception:
+        rows = supabase.table("customers").select(CUSTOMER_COLUMNS).order("created_at", desc=True).execute().data or []
 
-            orders_res = None
-            try:
-                orders_res = supabase.table("repair_requests").select("customer_name, ai_estimate, status").execute()
-            except Exception:
-                pass
+    sub_by_cid = {}
+    try:
+        subs = supabase.table("customer_subscriptions").select("customer_id,plan_id,billing_cycle,auto_renew,intake_notes,status").execute().data or []
+        sub_by_cid = {s["customer_id"]: s for s in subs if s.get("customer_id")}
+    except Exception:
+        pass
 
-            customer_orders = {}
-            if orders_res and orders_res.data:
-                for o in orders_res.data:
-                    cname = o.get("customer_name")
-                    if cname:
-                        if cname not in customer_orders:
-                            customer_orders[cname] = {"count": 0, "spend": 0.0}
-                        customer_orders[cname]["count"] += 1
-                        customer_orders[cname]["spend"] += float(o.get("ai_estimate") or 0.0)
+    try:
+        from routers.membership import CUSTOMER_TIER_CACHE
+    except ImportError:
+        from backend.routers.membership import CUSTOMER_TIER_CACHE
 
-            formatted = []
-            for row in res.data:
-                name = (row.get("full_name") or "Customer").strip()
-                uid = str(row.get("id"))
-                stats = customer_orders.get(name, {"count": 0, "spend": 0.0})
-                spend = stats["spend"]
-                orders_cnt = stats["count"]
-                segment = "HIGH_VALUE" if spend >= 1000 or orders_cnt >= 4 else ("RETURNING" if orders_cnt >= 2 else "STANDARD")
-                risk = "LOW_RISK_LEGITIMATE" if (row.get("account_status") or "active") == "active" else "SCAM_FLAGGED"
-                email = auth_email_map.get(uid) or f"{name.lower().replace(' ', '.')}@cyberhub.com"
-
-                formatted.append({
-                    "id": f"CUST-{uid[:6].upper()}",
-                    "raw_id": uid,
-                    "full_name": name,
-                    "email": email,
-                    "phone": row.get("phone") or "+60 12-345 6789",
-                    "city": "Klang Valley, Malaysia",
-                    "address": row.get("home_address") or "Klang Valley, Malaysia",
-                    "total_orders": orders_cnt,
-                    "total_spend": spend,
-                    "value_segment": segment,
-                    "risk_evaluation": risk,
-                    "account_status": row.get("account_status") or "active",
-                    "last_active": (row.get("updated_at") or row.get("created_at") or "").replace("T", " ")[:16],
-                    "created_at": (row.get("created_at") or "2026-01-01")[:10],
-                })
-            return {"customers": formatted}
-    except Exception as e:
-        logger.warning(f"Error fetching customers from DB: {e}")
-
-    # No mock data fallback - strictly database only
-    return {"customers": []}
+    enriched = []
+    for row in rows:
+        cached = CUSTOMER_TIER_CACHE.get(row.get("id")) or CUSTOMER_TIER_CACHE.get(row.get("user_id"))
+        if cached:
+            row.update(cached)
+        sub = sub_by_cid.get(row.get("id"))
+        if sub:
+            row.setdefault("membership_tier", sub.get("plan_id"))
+            row.setdefault("billing_cycle", sub.get("billing_cycle"))
+            row.setdefault("auto_renew", sub.get("auto_renew"))
+            row.setdefault("intake_notes", sub.get("intake_notes"))
+            row.setdefault("membership_status", sub.get("status"))
+        if not row.get("membership_tier"):
+            seg = str(row.get("segment") or row.get("value_segment") or "").lower()
+            if seg in ("member", "essential", "plus", "premier"):
+                row["membership_tier"] = seg
+        enriched.append(_customer_response(row))
+    return {"customers": enriched}
 
 
 @router.post("/admin/customers", status_code=status.HTTP_201_CREATED)
-async def create_customer(
-    payload: CustomerCreateRequest,
+async def create_customer(payload: CustomerCreateRequest,
     user: AuthenticatedUser = Depends(require_role("super_admin", "admin")),
     _mfa: AuthenticatedUser = Depends(require_mfa_write),
 ):
-    """Create a new customer profile."""
-    new_id = f"CUST-{1000 + len(_MOCK_CUSTOMERS) + 1}"
-    record = {
-        "id": new_id,
-        "full_name": payload.full_name,
-        "email": payload.email,
-        "phone": payload.phone or "+60 12-345 6789",
-        "city": payload.city or "Klang Valley",
-        "address": payload.address or "Klang Valley, Malaysia",
-        "total_orders": 0,
-        "total_spend": 0.0,
-        "value_segment": "STANDARD",
-        "risk_evaluation": "LOW_RISK_LEGITIMATE",
-        "account_status": payload.account_status or "active",
-        "last_active": "Just now",
-        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-    }
-    _MOCK_CUSTOMERS.insert(0, record)
-    return {"message": "Customer created successfully", "customer": record}
+    raw_password = (payload.password or "").strip() or secrets.token_urlsafe(24)
+    hashed = hash_password(raw_password)
+    with new_auth_account(get_auth_admin(), payload.email, raw_password, payload.full_name) as uid:
+        data = _customer_fields(payload, create=True)
+        data.update(id=_next_numeric_customer_id(uid), user_id=uid, raw_id=uid, password=hashed, password_hash=hashed)
+        # The database trigger also applies the customer's profile changes.
+        try:
+            row = saved_row(supabase.table("customers").insert(data).execute())
+        except Exception as exc:
+            if ("password_hash" in str(exc) or "password" in str(exc)) and ("password_hash" in data or "password" in data):
+                fallback_data = {k: v for k, v in data.items() if k not in ("password_hash", "password")}
+                row = saved_row(supabase.table("customers").insert(fallback_data).execute())
+            else:
+                raise
+    return {"message": "Customer created successfully", "customer": _customer_response(row)}
+
+
+def _find_customer(identifier):
+    query = supabase.table("customers").select(CUSTOMER_COLUMNS)
+    rows = query.eq("id", identifier).limit(1).execute().data
+    if not rows:
+        try:
+            uid = str(UUID(identifier))
+        except ValueError:
+            raise HTTPException(404, "Customer not found")
+        rows = supabase.table("customers").select(CUSTOMER_COLUMNS).eq("user_id", uid).limit(2).execute().data
+    if not rows:
+        raise HTTPException(404, "Customer not found")
+    if len(rows) != 1:
+        raise HTTPException(409, "Ambiguous customer identity")
+    return rows[0]
 
 
 @router.patch("/admin/customers/{customer_id}")
-async def update_customer(
-    customer_id: str,
-    payload: CustomerUpdateRequest,
+async def update_customer(customer_id: str, payload: CustomerUpdateRequest,
     user: AuthenticatedUser = Depends(require_role("super_admin", "admin")),
     _mfa: AuthenticatedUser = Depends(require_mfa_write),
 ):
-    """Update customer details, segment, or account status."""
-    for c in _MOCK_CUSTOMERS:
-        if c["id"] == customer_id:
-            if payload.full_name is not None:
-                c["full_name"] = payload.full_name
-            if payload.email is not None:
-                c["email"] = payload.email
-            if payload.phone is not None:
-                c["phone"] = payload.phone
-            if payload.city is not None:
-                c["city"] = payload.city
-            if payload.address is not None:
-                c["address"] = payload.address
-            if payload.account_status is not None:
-                c["account_status"] = payload.account_status
-            if payload.risk_evaluation is not None:
-                c["risk_evaluation"] = payload.risk_evaluation
-            return {"message": f"Customer {customer_id} updated", "customer": c}
+    existing = _find_customer(customer_id)
+    uid = existing.get("user_id")
+    data = _customer_fields(payload)
+    email = data.get("email") if data.get("email") != existing.get("email") else None
+    if email or payload.password:
+        if not uid:
+            raise HTTPException(409, "Customer has no linked sign-in account")
+        roles = supabase.table("user_roles").select("role").eq("user_id", uid).execute().data or []
+        if {row["role"] for row in roles} != {"customer"}:
+            raise HTTPException(409, "Customer sign-in identity does not match a customer account")
+    credentials = {key: value for key, value in {"email": email, "password": payload.password}.items() if value}
+    if payload.password:
+        hashed = hash_password(payload.password)
+        data["password"] = hashed
+        data["password_hash"] = hashed
+    if any(existing.get(key) != value for key, value in data.items()):
+        data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    try:
+        row = save_account_edits(supabase, "customers", existing, data, get_auth_admin() if credentials else None, credentials)
+    except Exception as exc:
+        if ("password_hash" in str(exc) or "password" in str(exc)) and ("password_hash" in data or "password" in data):
+            fallback_data = {k: v for k, v in data.items() if k not in ("password_hash", "password")}
+            row = save_account_edits(supabase, "customers", existing, fallback_data, get_auth_admin() if credentials else None, credentials)
+        else:
+            raise
+    return {"message": "Customer updated", "customer_id": uid, "customer": _customer_response(row)}
 
-    raise HTTPException(status_code=404, detail=f"Customer {customer_id} not found")
+
+@router.delete("/admin/customers/{customer_id}", dependencies=[Depends(require_role("super_admin", "admin")), Depends(require_mfa_write)])
+async def delete_customer(customer_id: str):
+    """Remove the exact CRM record and retain its customer's repair history."""
+    existing = _find_customer(customer_id)
+    saved_row(supabase.table("customers").delete().eq("id", existing["id"]).execute(), missing=True)
+    return {"success": True, "message": "Customer directory record removed"}
+
+
+@public_router.get("/auth/resolve-technician-email")
+async def resolve_technician_email(identifier: str = ""):
+    """Resolve a technician employee code, name, or base email to their current login email."""
+    raw = identifier.strip()
+    if not raw:
+        return {"email": None}
+    lower = raw.lower()
+    m = re.match(r"^(?:t(?:ech)?-?)?(\d+)$", lower)
+    if m:
+        padded = f"T-{int(m.group(1)):03d}"
+        res = supabase.table("technician_profiles").select("email").ilike("employee_code", padded).limit(1).execute().data
+        if res and res[0].get("email"):
+            return {"email": res[0]["email"]}
+    m_email = re.match(r"^t-(\d+)@cyberhub\.com$", lower)
+    if m_email:
+        padded = f"T-{int(m_email.group(1)):03d}"
+        res = supabase.table("technician_profiles").select("email").ilike("employee_code", padded).limit(1).execute().data
+        if res and res[0].get("email"):
+            return {"email": res[0]["email"]}
+    res = supabase.table("technician_profiles").select("email").ilike("email", lower).limit(1).execute().data
+    if res and res[0].get("email"):
+        return {"email": res[0]["email"]}
+    res = supabase.table("technician_profiles").select("email").ilike("full_name", raw).limit(1).execute().data
+    if res and res[0].get("email"):
+        return {"email": res[0]["email"]}
+    return {"email": None}
+
+
+_PRESENCE_TTL_SECONDS = 45.0
+_ACTIVE_PRESENCE: Dict[str, Dict[str, Any]] = {}
+
+
+@router.post("/auth/heartbeat")
+async def post_presence_heartbeat(
+    request: Request,
+    user: AuthenticatedUser = Depends(current_user),
+):
+    """Record that an authenticated user (admin, technician, or customer) is actively using the app."""
+    now = time.time()
+    offline = False
+    try:
+        body = await request.json()
+        offline = bool(body.get("offline"))
+    except Exception:
+        offline = False
+
+    if offline:
+        _ACTIVE_PRESENCE.pop(user.id, None)
+        return {"status": "offline", "user_id": user.id}
+
+    emp_code = None
+    try:
+        tech_rows = supabase.table("technician_profiles").select("employee_code").eq("user_id", user.id).limit(1).execute().data
+        if tech_rows and tech_rows[0].get("employee_code"):
+            emp_code = str(tech_rows[0]["employee_code"]).strip().upper()
+    except Exception:
+        pass
+
+    _ACTIVE_PRESENCE[user.id] = {
+        "user_id": user.id,
+        "email": (user.email or "").lower(),
+        "role": user.roles[0] if user.roles else "customer",
+        "employee_code": emp_code,
+        "last_seen": now,
+    }
+    return {"status": "online", "user_id": user.id}
+
+
+@router.get("/auth/presence")
+async def get_active_presence(user: AuthenticatedUser = Depends(current_user)):
+    """Return currently active user IDs, emails, and technician codes (active within 45s)."""
+    cutoff = time.time() - _PRESENCE_TTL_SECONDS
+    stale = [uid for uid, info in _ACTIVE_PRESENCE.items() if info.get("last_seen", 0) < cutoff]
+    for uid in stale:
+        _ACTIVE_PRESENCE.pop(uid, None)
+
+    online_user_ids = list(_ACTIVE_PRESENCE.keys())
+    online_emails = [info["email"] for info in _ACTIVE_PRESENCE.values() if info.get("email")]
+    online_tech_codes = [info["employee_code"] for info in _ACTIVE_PRESENCE.values() if info.get("employee_code")]
+    return {
+        "online_user_ids": online_user_ids,
+        "online_emails": online_emails,
+        "online_tech_codes": online_tech_codes,
+    }

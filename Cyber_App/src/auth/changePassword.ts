@@ -1,6 +1,6 @@
 import type { LocaleChoice } from '../appearance/tokens'
 import { createPasswordClient } from '../../lib/supabase'
-import { registrationPasswordError } from './passwordRules'
+import { registrationPasswordError, containsSqlInjection } from './passwordRules'
 
 type Input = { locale?: LocaleChoice; userId: string; email: string; currentPassword: string; password: string; confirmation: string; isCurrentAccount: () => boolean }
 function safeError(code?: string) {
@@ -16,6 +16,9 @@ export function createPasswordChange() {
   let busy = false
   return async (input: Input): Promise<{ error: string }> => {
     if (busy) return { error: 'A password change is already in progress.' }
+    if (containsSqlInjection(input.currentPassword) || containsSqlInjection(input.password) || containsSqlInjection(input.confirmation)) {
+      return { error: 'Invalid character sequence or SQL injection attempt detected.' }
+    }
     const validation = !input.currentPassword ? 'Enter your current password.' : registrationPasswordError(input.password, input.confirmation, input.locale) || (input.password === input.currentPassword ? 'Choose a new password different from your current password.' : '')
     if (validation) return { error: validation }
     if (!input.userId || !input.email || !input.isCurrentAccount()) return { error: 'Sign in again before changing your password.' }

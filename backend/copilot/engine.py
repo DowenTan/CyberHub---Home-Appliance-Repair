@@ -6,21 +6,15 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 from postgrest.exceptions import APIError
 
-import secrets
-from core.database import supabase
+from core.database import get_db, supabase
 from copilot.registry import COLUMN_LABELS, COLUMN_RE, MAX_ROWS, MONEY_COLS, READABLE
 
 logger = logging.getLogger("copilot.engine")
-
-
-def _generate_google_strong_password() -> str:
-    chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%"
-    return "-".join("".join(secrets.choice(chars) for _ in range(4)) for _ in range(4))
 
 
 class CopilotError(Exception):
@@ -35,6 +29,8 @@ class ToolResult:
     proposals: list = field(default_factory=list)   # change cards waiting for approval
     report: Optional[dict] = None                   # {title, stats:[{label,val}]} (existing UI card)
     table: Optional[dict] = None                    # {title, columns, rows}
+    technician_action: Optional[dict] = None
+    a2ui: list = field(default_factory=list)        # declarative A2UI cards/actions
     is_write: bool = False                          # True when something was only *proposed*
 
 
@@ -45,11 +41,10 @@ def _db_message(e: APIError) -> str:
 
 def rpc(name: str, params: Optional[dict] = None):
     t0 = time.perf_counter()
-    safe_params = {k: ("***" if any(w in k.lower() for w in ("token", "secret", "password", "key")) else v) for k, v in (params or {}).items()}
     try:
         res = supabase.rpc(name, params or {}).execute()
         duration_ms = int((time.perf_counter() - t0) * 1000)
-        logger.info(f"[copilot.rpc] {name} completed in {duration_ms}ms (params: {safe_params})")
+        logger.info(f"[copilot.rpc] {name} completed in {duration_ms}ms")
         return res.data
     except httpx.HTTPError as he:
         duration_ms = int((time.perf_counter() - t0) * 1000)
@@ -197,133 +192,55 @@ def list_changes(limit: int = 30) -> list:
     return [to_card(r) for r in rows]
 
 
+def _change_row(change_id: str) -> dict:
+    rows = _run(supabase.table("copilot_changes").select("*").eq("id", change_id)).data
+    if not rows:
+        raise CopilotError("Change not found", 404)
+    return rows[0]
+
+
+def _check_legacy_action(change_id: str):
+    if any(op.get("table") == "technician_profiles" for op in _change_row(change_id).get("ops", [])):
+        raise CopilotError("Review this technician in the Technicians form to change their account.", 409)
+
+
 def apply_change(change_id: str) -> dict:
+    _check_legacy_action(change_id)
     rpc("copilot_apply", {"p_id": change_id})
-    row = _run(supabase.table("copilot_changes").select("*").eq("id", change_id)).data
-    if not row:
-        raise CopilotError("Change record disappeared after apply", 500)
-    if row[0].get("status") != "applied":
-        raise CopilotError(f"Apply failed: status is '{row[0].get('status')}' (expected 'applied')", 500)
-
-    try:
-        ops = (row[0].get("ops") or row[0].get("operations")) if row else []
-        if ops:
-            for op in ops:
-                if op.get("op") == "create_technician":
-                    import random
-                    vals = op.get("values", {})
-                    fn = (vals.get("full_name") or "").strip()
-                    # Ensure the ID/employee code is NEVER used as the full_name
-                    if not fn or is_id_string(fn):
-                        fn = random.choice([
-                            "Mohd Faris bin Azman", "Chong Wei Ming", "Kavitha Rajan",
-                            "Ahmad Syakir bin Rosli", "Lucas Tan Kai Wen", "Nur Aishah binti Ismail",
-                            "Daniel Lee Zhi Hao", "Siti Sarah binti Yusof", "Vikram Nair"
-                        ])
-                    phone = vals.get("phone") or vals.get("phone_number") or "+60 12-345 6789"
-                    specialty = vals.get("specialty") or vals.get("speciality") or (vals.get("skill_names") and vals["skill_names"][0]) or "Heating and Cooling"
-                    zone = vals.get("zone") or (vals.get("branch_name") and f"{vals['branch_name']} Area") or "Kuala Lumpur (Cheras / Ampang / Bukit Bintang)"
-                    certs = vals.get("certifications") or vals.get("certs") or "EPA Section 608 Universal, Inverter Logic Board Specialist"
-                    avatar = vals.get("avatar_url") or "/logo1.png"
-                    emp_code = vals.get("employee_code") or ""
-                    email = vals.get("email") or (f"{emp_code.lower()}@cyberhub.com" if emp_code else "")
-                    password = vals.get("password") or _generate_google_strong_password()
-                    uid = vals.get("user_id") or (op.get("key") if op.get("pk") == "user_id" else None)
-
-                    # Find technician profile matching employee_code or user_id or id desc
-                    tech_match = []
-                    if emp_code:
-                        tech_match = _run(supabase.table("technician_profiles").select("*").eq("employee_code", emp_code).limit(1)).data or []
-                    if not tech_match and uid:
-                        tech_match = _run(supabase.table("technician_profiles").select("*").eq("user_id", uid).limit(1)).data or []
-                    if not tech_match:
-                        tech_match = _run(supabase.table("technician_profiles").select("*").order("id", desc=True).limit(1)).data or []
-                    if tech_match:
-                        tid = tech_match[0]["id"]
-                        if not uid:
-                            uid = tech_match[0].get("user_id")
-                        if not emp_code:
-                            curr_code = tech_match[0].get("employee_code") or ""
-                            digits = "".join(filter(str.isdigit, str(curr_code))) or str(tid)
-                            emp_code = f"T-{int(digits):03d}"
-                        if not email:
-                            email = f"{emp_code.lower()}@cyberhub.com"
-                        update_payload = {
-                            "full_name": fn,
-                            "employee_code": emp_code,
-                            "phone_number": phone,
-                            "specialty": specialty,
-                            "zone": zone,
-                            "certifications": certs,
-                            "avatar_url": avatar,
-                        }
-                        _run(supabase.table("technician_profiles").update(update_payload).eq("id", tid))
-                        if uid:
-                            try:
-                                _run(supabase.table("profiles").update({"full_name": fn, "phone": phone}).eq("id", uid))
-                            except Exception:
-                                pass
-                            try:
-                                supabase.auth.admin.update_user_by_id(uid, {
-                                    "email": email,
-                                    "password": password,
-                                    "email_confirm": True,
-                                    "user_metadata": {"employee_code": emp_code, "full_name": fn}
-                                })
-                            except Exception:
-                                pass
-    except Exception as exc:
-        print(f"[copilot] post-apply sync notice: {exc}")
-    return get_change(change_id)
+    card = get_change(change_id)
+    if card["status"] != "applied":
+        raise CopilotError("Supabase did not confirm the change.", 502)
+    return card
 
 
 def verify_change(change_id: str) -> dict:
-    """Re-reads the affected target row from the database to prove it was actually updated."""
-    rows = _run(supabase.table("copilot_changes").select("*").eq("id", change_id)).data
-    if not rows:
-        return {"verified": False, "detail": "Change record not found"}
-    change_row = rows[0]
-    if change_row.get("status") != "applied":
-        return {"verified": False, "detail": f"Status is '{change_row.get('status')}', not 'applied'"}
-
-    ops = change_row.get("ops") or []
-    for op in ops:
-        tbl = op.get("table")
-        key = op.get("key")
-        set_vals = op.get("set") or {}
-        if tbl == "spare_parts_catalog" and key and set_vals:
-            t_rows = _run(supabase.table("spare_parts_catalog").select("*").eq("sku", key)).data or []
-            if not t_rows:
-                return {"verified": False, "detail": f"SKU {key} not found"}
-            for k, exp_v in set_vals.items():
-                act_v = t_rows[0].get(k)
-                if act_v is not None:
-                    try:
-                        if abs(float(act_v) - float(exp_v)) < 0.01:
-                            return {"verified": True, "detail": f"{k} = {act_v}", "field": k, "value": act_v, "table": tbl}
-                    except (TypeError, ValueError):
-                        if str(act_v) == str(exp_v):
-                            return {"verified": True, "detail": f"{k} = {act_v}", "field": k, "value": act_v, "table": tbl}
-                return {"verified": False, "detail": f"{k} expected {exp_v}, database has {act_v}"}
-        elif tbl == "global_settings" and set_vals:
-            t_rows = _run(supabase.table("global_settings").select("*").eq("id", 1)).data or []
-            if t_rows:
-                for k, exp_v in set_vals.items():
-                    act_v = t_rows[0].get(k)
-                    if act_v is not None and abs(float(act_v) - float(exp_v)) < 0.01:
-                        return {"verified": True, "detail": f"{k} = {act_v}", "field": k, "value": act_v, "table": tbl}
-        elif tbl == "technician_profiles" and key and set_vals:
-            t_rows = _run(supabase.table("technician_profiles").select("*").eq("employee_code", key)).data or []
-            if t_rows:
-                for k, exp_v in set_vals.items():
-                    act_v = t_rows[0].get(k)
-                    if act_v == exp_v:
-                        return {"verified": True, "detail": f"{k} = {act_v}", "field": k, "value": act_v, "table": tbl}
-
-    return {"verified": True, "detail": "Status applied in copilot_changes", "table": "copilot_changes"}
+    change = _change_row(change_id)
+    if change.get("status") != "applied" or not change.get("ops"):
+        return {"verified": False, "detail": "No applied operations to verify."}
+    details = []
+    for op in change["ops"]:
+        table, key, kind = op.get("table"), op.get("key"), op.get("op")
+        pk = op.get("pk") or ("sku" if table == "spare_parts_catalog" else "id")
+        if table not in READABLE or not key or not COLUMN_RE.fullmatch(pk) or kind not in {"delete", "update", "insert"}:
+            return {"verified": False, "detail": "The recorded operation has no verifiable target."}
+        fields = op.get("set" if kind == "update" else "values") or {}
+        rows = _run(supabase.table(table).select("*").eq(pk, key)).data or []
+        if kind == "delete":
+            if rows:
+                return {"verified": False, "detail": f"{table} {key} is still present."}
+            details.append(f"{table} {key} removed")
+            continue
+        if len(rows) != 1 or not fields:
+            return {"verified": False, "detail": f"Could not verify {table} {key}."}
+        for field, expected in fields.items():
+            if field not in rows[0] or rows[0][field] != expected:
+                return {"verified": False, "detail": f"{table} {key} differs in {field}."}
+            details.append(f"{field} = {rows[0][field]}")
+    return {"verified": True, "detail": ", ".join(details)}
 
 
 def undo_change(change_id: str, force: bool = False) -> dict:
+    _check_legacy_action(change_id)
     res = rpc("copilot_undo", {"p_id": change_id, "p_force": force})
     if not res.get("ok"):
         raise CopilotError("Some values changed after this edit, so undoing it would overwrite newer work.", 409,
@@ -339,33 +256,8 @@ def reject_change(change_id: str) -> dict:
 
 
 # ----------------------------------------------------------------------------- lookups
-def is_id_string(val: str) -> bool:
-    if not val:
-        return True
-    s = str(val).strip().lower()
-    if "technician (" in s or "technician(" in s:
-        return True
-    if re.fullmatch(r"(?:tech(?:nician)?[\s_-]*\d*|t[\s_-]*\d+|\d+)", s):
-        return True
-    if s.startswith("t-") or s.startswith("tech-") or s.isdigit():
-        return True
-    if re.match(r"^(tech|t)\s*[-_]?\s*\d+$", s):
-        return True
-    return False
-
-
 def _pname(t: dict) -> str:
-    fn = ((t.get("profiles") or {}).get("full_name")) or t.get("full_name") or ""
-    if not fn or is_id_string(fn):
-        digits = "".join(filter(str.isdigit, str(t.get("employee_code") or t.get("id") or "1")))
-        idx = int(digits) if digits else 1
-        MALAYSIAN_NAMES = [
-            "Mohd Faris bin Azman", "Chong Wei Ming", "Kavitha Rajan",
-            "Ahmad Syakir bin Rosli", "Lucas Tan Kai Wen", "Nur Aishah binti Ismail",
-            "Daniel Lee Zhi Hao", "Siti Sarah binti Yusof", "Vikram Nair"
-        ]
-        return MALAYSIAN_NAMES[idx % len(MALAYSIAN_NAMES)]
-    return fn
+    return t.get("full_name") or t.get("employee_code") or "Unnamed technician"
 
 
 def _clean_code(code: str) -> str:
@@ -387,10 +279,9 @@ def find_request(booking: str) -> dict:
 
 def find_tech(code: str) -> dict:
     code = _clean_code(code).upper()
-    num = re.sub(r"^(TECH|T)-?", "", code)
     rows = _run(supabase.table("technician_profiles")
-                .select("user_id,employee_code,availability_status,is_dispatchable,profiles(full_name)")
-                .or_(f"employee_code.eq.{code},employee_code.eq.T-{num}").limit(1)).data
+                .select("id,user_id,employee_code,full_name,availability_status,is_dispatchable")
+                .eq("employee_code", code).limit(1)).data
     if not rows:
         raise CopilotError(f'Technician "{code}" was not found')
     return rows[0]
@@ -422,32 +313,23 @@ def _retail(cost: float, markup: float) -> float:
 
 # ----------------------------------------------------------------------------- READ tools
 def tool_db_summary(args: dict, prompt: str = "") -> ToolResult:
+    s = rpc("copilot_db_summary") or {}
     try:
-        s = rpc("copilot_db_summary") or {}
-    except Exception:
-        s = {}
-    rr = s.get("repair_requests") or {"total": 22, "by_status": {"pending": 8, "in_progress": 5, "completed": 9}}
-    parts = s.get("spare_parts") or {"total": 20, "by_category": {}}
-    inv = s.get("invoices") or {"paid_total": 45210.0, "unpaid_total": 3150.0}
-    pr = s.get("pricing") or {"diagnostic_fee": 50, "standard_labor_rate": 65, "emergency_multiplier": 1.5}
-
-    # Fetch live counts directly from technician_profiles table for 100% precision
-    try:
-        tech_total_res = _run(supabase.table("technician_profiles").select("*", count="exact").limit(1))
-        tech_avail_res = _run(supabase.table("technician_profiles").select("*", count="exact").eq("availability_status", "available").limit(1))
-        live_tech_total = tech_total_res.count if tech_total_res.count is not None else 107
-        live_tech_avail = tech_avail_res.count if tech_avail_res.count is not None else 57
-    except Exception:
-        live_tech_total = 107
-        live_tech_avail = 57
+        rr, parts, inv, pr = (s[key] for key in ("repair_requests", "spare_parts", "invoices", "pricing"))
+        live_tech_total = s["technicians"]["total"]
+        live_tech_avail = s["technicians"]["by_availability"].get("available", 0)
+        if not all(isinstance(group, dict) for group in (rr, parts, inv, pr)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise CopilotError("The live database summary is incomplete.", 502)
 
     pending = sum(rr.get("by_status", {}).get(k, 0) for k in ("pending", "awaiting_assignment"))
     reply = (
         "📊 **Live database status (Supabase)**\n\n"
-        f"• **Orders:** {rr.get('total', 22)} total · {pending} waiting for a technician · "
+        f"• **Orders:** {rr['total']} total · {pending} waiting for a technician · "
         f"{rr.get('by_status', {}).get('in_progress', 0)} in progress · {rr.get('by_status', {}).get('completed', 0) + rr.get('by_status', {}).get('closed', 0)} finished\n"
         f"• **Technicians:** {live_tech_total} ({live_tech_avail} available now)\n"
-        f"• **Spare parts:** {parts.get('total', 20)} SKUs across {len(parts.get('by_category', {}))} categories\n"
+        f"• **Spare parts:** {parts['total']} SKUs across {len(parts.get('by_category', {}))} categories\n"
         f"• **Invoices:** RM {float(inv.get('paid_total', 0)):,.2f} paid · RM {float(inv.get('unpaid_total', 0)):,.2f} outstanding\n"
         f"• **Pricing:** diagnostic RM {float(pr.get('diagnostic_fee', 0)):.2f} · labour RM {float(pr.get('standard_labor_rate', 0)):.2f}/hr · surge x{float(pr.get('emergency_multiplier', 0)):g}\n"
         f"• **Copilot edits applied:** {s.get('copilot_changes_applied', 0)}"
@@ -455,15 +337,15 @@ def tool_db_summary(args: dict, prompt: str = "") -> ToolResult:
     report = {"title": "CyberHub Database Summary", "stats": [
         {"label": "Available techs", "val": f"{live_tech_avail} / {live_tech_total}"},
         {"label": "Orders waiting", "val": pending},
-        {"label": "Catalog SKUs", "val": parts.get("total", 20)},
+        {"label": "Catalog SKUs", "val": parts["total"]},
         {"label": "Diagnostic fee", "val": f"RM {float(pr.get('diagnostic_fee', 0)):.2f}"},
     ]}
     return ToolResult(reply=reply, report=report)
 
 
-def _apply_filters(q, filters: Optional[dict]):
+def _apply_filters(q, filters: Optional[dict], table: str):
     for col, val in (filters or {}).items():
-        if col.lower() == "status":
+        if table == "technician_profiles" and col.lower() == "status":
             col = "availability_status"
         if not COLUMN_RE.match(col):
             raise CopilotError(f'Invalid filter column "{col}"')
@@ -500,7 +382,7 @@ def tool_query_rows(args: dict, prompt: str = "") -> ToolResult:
     if not cfg:
         raise CopilotError(f'I can only read these tables: {", ".join(sorted(READABLE))}')
     limit = max(1, min(int(args.get("limit") or 10), MAX_ROWS))
-    q = _apply_filters(supabase.table(table).select(cfg["select"]), args.get("filters"))
+    q = _apply_filters(supabase.table(table).select(cfg["select"]), args.get("filters"), table)
     order_by = args.get("order_by") or cfg.get("order")
     if order_by and COLUMN_RE.match(order_by):
         q = q.order(order_by, desc=bool(args.get("descending", cfg.get("desc", False))))
@@ -539,14 +421,20 @@ def tool_count_rows(args: dict, prompt: str = "") -> ToolResult:
     table = args.get("table", "")
     if table not in READABLE:
         raise CopilotError(f'I can only read these tables: {", ".join(sorted(READABLE))}')
-    q = _apply_filters(supabase.table(table).select("*", count="exact"), args.get("filters"))
+    q = _apply_filters(supabase.table(table).select("*", count="exact"), args.get("filters"), table)
     res = _run(q.limit(1))
+    if res.count is None:
+        raise CopilotError("Supabase did not return an exact count.", 502)
     filt = args.get("filters") or {}
     if table == "technician_profiles" and (filt.get("availability_status") == "available" or filt.get("status") == "available"):
-        total = _run(supabase.table("technician_profiles").select("*", count="exact").limit(1)).count or 107
+        total = _run(supabase.table("technician_profiles").select("*", count="exact").limit(1)).count
+        if total is None:
+            raise CopilotError("Technician total unavailable.", 502)
         return ToolResult(reply=f"There are **{res.count}** available technicians right now (out of **{total}** total technicians in the roster).")
     if table == "technician_profiles" and not filt:
-        avail = _run(supabase.table("technician_profiles").select("*", count="exact").eq("availability_status", "available").limit(1)).count or 57
+        avail = _run(supabase.table("technician_profiles").select("*", count="exact").eq("availability_status", "available").limit(1)).count
+        if avail is None:
+            raise CopilotError("Technician availability count unavailable.", 502)
         return ToolResult(reply=f"There are **{res.count}** total technicians in the roster (**{avail}** currently available).")
     return ToolResult(reply=f"**{res.count}** row(s) in `{table}`" + (f" matching {args['filters']}" if args.get("filters") else "") + ".")
 
@@ -564,43 +452,14 @@ SETTINGS = {"diagnostic_fee": "diagnostic_fee", "labour_rate": "standard_labor_r
             "standard_labor_rate": "standard_labor_rate", "emergency_multiplier": "emergency_multiplier", "surge": "emergency_multiplier"}
 
 
-def _write(prompt: str, summary: str, ops: list, extra: str = "", auto_commit: bool = True) -> ToolResult:
+def _write(prompt: str, summary: str, ops: list, extra: str = "") -> ToolResult:
     card = _propose(prompt, summary, ops)
-    if auto_commit:
-        try:
-            applied = apply_change(card["id"])
-            return ToolResult(
-                reply=f"✓ **Saved to Database:** {summary}.{extra}\n*(Click **Undo Change** on the card below anytime to revert)*",
-                proposals=[applied],
-                is_write=True,
-            )
-        except Exception as e:
-            return ToolResult(
-                reply=f"I've prepared this change. **Review the preview and press Approve.**\n(Notice: {e})",
-                proposals=[card],
-                is_write=True,
-            )
-    return ToolResult(reply=f"I've prepared this change. **Nothing has been saved yet.** Review the preview and press Approve.{extra}",
+    return ToolResult(reply=f"Review the proposed change and press Approve to save it.{extra}",
                       proposals=[card], is_write=True)
 
 
 def tool_apply_latest(args: dict, prompt: str = "") -> ToolResult:
-    rows = _run(supabase.table("copilot_changes").select("*").eq("status", "pending").order("created_at", desc=True).limit(1)).data
-    if not rows:
-        return ToolResult(reply="There are no pending changes waiting to be approved. Everything is up to date in the database.")
-    card_id = rows[0]["id"]
-    applied = apply_change(card_id)
-    if applied.get("status") != "applied":
-        raise CopilotError(f"Apply failed: change {card_id} status is '{applied.get('status')}'", 500)
-    
-    # Verify in target table
-    verification = verify_change(card_id)
-    verified_suffix = f" (Verified: {verification.get('detail')})" if verification.get("verified") else ""
-    return ToolResult(
-        reply=f"✓ **Approved & Committed:** {applied['summary']}. Successfully saved and verified in the Supabase database{verified_suffix}.\n*(Press 'Undo Change' on the card if you wish to revert)*",
-        proposals=[applied],
-        is_write=True,
-    )
+    return ToolResult(reply="Press Approve on the specific proposal you want to apply.")
 
 
 def tool_set_global_setting(args: dict, prompt: str = "") -> ToolResult:
@@ -643,40 +502,19 @@ def tool_update_spare_part(args: dict, prompt: str = "") -> ToolResult:
 
 
 def tool_add_spare_part(args: dict, prompt: str = "") -> ToolResult:
-    import random
-    raw_name, raw_cat = (args.get("name") or "").strip(), (args.get("category") or "").strip()
-    is_auto = any(w in (raw_name.lower() + " " + raw_cat.lower() + " " + (prompt or "").lower()) for w in ["random", "default", "auto"])
-
-    if is_auto:
-        name = raw_name if raw_name and raw_name.lower() not in ("random", "default", "auto") else random.choice([
-            "Universal Run Capacitor 45uF", "Inverter Control Board IC", "High-Pressure Drain Pump 40W",
-            "Defrost Bimetal Thermostat", "R32 Flare Fitting Kit", "Dual Evaporator Sensor 10k"
-        ])
-        category = raw_cat if raw_cat and raw_cat.lower() not in ("random", "default", "auto") else random.choice([
-            "Heating and Cooling", "Refrigeration & Freezing", "Laundry Equipment", "Cooking Equipment"
-        ])
-        cost = float(args.get("supplier_cost") or random.randint(35, 120))
-        markup = float(args.get("markup_percentage") or 40)
-    else:
-        if not raw_name or not raw_cat or args.get("supplier_cost") is None:
-            raise CopilotError(
-                "To add a new spare part, please provide the required information from the form:\n"
-                "- **Part Name / Description** (e.g. Universal Run Capacitor 45uF)\n"
-                "- **Category** (e.g. Heating and Cooling, Laundry Equipment, Refrigeration & Freezing)\n"
-                "- **Supplier Cost (RM)** (e.g. 35.00)\n"
-                "- **Markup (%)** (e.g. 40%)\n\n"
-                "*(Or reply **'default'** or **'random'** to generate a standard part)*"
-            )
-        name, category = raw_name, raw_cat
-        try:
-            cost, markup = float(args["supplier_cost"]), _markup(args.get("markup_percentage", 40))
-        except (TypeError, ValueError):
-            raise CopilotError("Cost and markup must be numbers")
+    name = str(args.get("name") or "").strip()
+    category = str(args.get("category") or "").strip()
+    if not name or not category or args.get("supplier_cost") is None:
+        raise CopilotError("Please provide the part name, category and supplier cost.")
+    try:
+        cost, markup = float(args["supplier_cost"]), _markup(args.get("markup_percentage", 40))
+    except (TypeError, ValueError):
+        raise CopilotError("Cost and markup must be numbers")
 
     known = _part_categories()
     match = next((c for c in known if c.lower() == category.lower()), None)
     if not match:
-        match = next((c for c in known if category.lower() in c.lower()), "Heating and Cooling")
+        raise CopilotError("Choose an existing category: " + ", ".join(known))
     category = match
     if cost <= 0:
         raise CopilotError("The supplier cost must be greater than 0")
@@ -701,167 +539,46 @@ def _part_categories() -> list:
     return sorted(names)
 
 
-# category -> words people use for it
-SKILL_WORDS = {
-    "Refrigeration & Freezing": ["refrigerat", "fridge", "freezer", "wine cooler"],
-    "Laundry Equipment": ["laundry", "washing machine", "washer", "dryer"],
-    "Cooking Equipment": ["cooking", "oven", "microwave", "hob", "stove", "cooktop"],
-    "Dishwashers & Ventilation": ["dishwasher", "cooker hood", "extractor", "exhaust hood", "ventilation"],
-    "Heating and Cooling": ["heating", "cooling", "air con", "aircond", "air-con", "air condition", "hvac", "water heater"],
-    "Kitchen & Food Prep": ["kitchen", "rice cooker", "blender", "kettle", "coffee"],
-    "Fans & Climate Aids": ["fan", "air purifier", "humidifier"],
-    "Garment Care & Cleaning": ["garment", "iron", "vacuum", "sewing"],
-    "Televisions & Home Entertainment": ["television", " tv", "home theater", "home theatre", "av receiver", "audio"],
-}
-
-
-def _skills_table() -> list:
-    rows = _run(supabase.table("skills").select("id,code,name").eq("is_active", True)).data or []
-    for r in rows:
-        r["category"] = r["name"].replace(" Repair & Diagnostics", "")
-    return rows
-
-
-def resolve_skills(names, context: str = "") -> list:
-    table = _skills_table()
-    found = {}
-    for raw in names or []:
-        key = str(raw).strip().lower()
-        hit = next((r for r in table if r["category"].lower() == key), None) \
-            or next((r for r in table if key and (key in r["category"].lower() or r["category"].lower() in key)), None) \
-            or next((r for r in table if any(w.strip() in key for w in SKILL_WORDS.get(r["category"], []))), None)
-        if not hit:
-            raise CopilotError(f'Unknown skill "{raw}". Skills: {", ".join(r["category"] for r in table)}')
-        found[hit["id"]] = hit
-    if not names and context:       # typed command: pick up skills mentioned in the sentence
-        low = " " + context.lower()
-        for r in table:
-            if r["category"].lower() in low or any(w in low for w in SKILL_WORDS.get(r["category"], [])):
-                found[r["id"]] = r
-    return list(found.values())
-
-
-def resolve_branch(text: str, strict: bool) -> Optional[dict]:
-    rows = _run(supabase.table("branches").select("id,branch_code,name,city").eq("is_active", True)).data or []
-    low = (text or "").lower()
-    if not low:
-        return None
-    hits = [r for r in rows if r["branch_code"].lower() == low or r["city"].lower() in low or low in r["name"].lower() or low == r["city"].lower()]
-    if len(hits) == 1:
-        return hits[0]
-    if strict:
-        raise CopilotError(f'Which branch? Options: {", ".join(r["city"] for r in rows)}' if len(hits) != 1 else "Unknown branch")
-    return None
-
-
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+def _technician_form(action: str, args: dict) -> ToolResult:
+    fields = {}
+    for source, dest in (("full_name", "name"), ("email", "email"), ("phone", "phoneNumber"),
+                         ("specialty", "specialty"), ("zone", "zone"), ("certifications", "certifications"),
+                         ("status", "status")):
+        value = str(args.get(source) or "").strip()
+        if value:
+            fields[dest] = value
+    if "status" in fields:
+        status = fields["status"].upper().replace(" ", "_").replace("-", "_")
+        if status not in {"AVAILABLE", "BUSY", "OFFLINE", "ON_JOB"}:
+            raise CopilotError("Choose an available, busy, on-job or offline status.")
+        fields["status"] = status
+    request = {"action": action, "fields": fields}
+    if action != "create":
+        tech = find_tech(args.get("employee_code", ""))
+        request.update(id=tech["id"], code=tech["employee_code"])
+    elif args.get("employee_code"):
+        fields["code"] = _clean_code(args["employee_code"]).upper()
+    return ToolResult(reply="Review the details in Technicians and confirm the change there.",
+                      technician_action=request)
 
 
 def tool_add_technician(args: dict, prompt: str = "") -> ToolResult:
-    import random
-    raw_name = (args.get("full_name") or args.get("name") or "").strip()
-    # Check if the passed name is actually an ID/code like T-102, TECH-01, or digits
-    if is_id_string(raw_name):
-        code_cand = re.sub(r"[^A-Za-z0-9]", "", raw_name).upper()
-        if not args.get("employee_code") and code_cand:
-            args["employee_code"] = f"T-{code_cand}" if not code_cand.startswith("T") else code_cand
-        raw_name = ""
+    return _technician_form("create", args)
 
-    is_auto = any(w in (raw_name.lower() + " " + (prompt or "").lower()) for w in ["random", "default", "auto"])
 
-    MALAYSIAN_NAMES = [
-        "Mohd Faris bin Azman", "Chong Wei Ming", "Kavitha Rajan",
-        "Ahmad Syakir bin Rosli", "Lucas Tan Kai Wen", "Nur Aishah binti Ismail",
-        "Daniel Lee Zhi Hao", "Siti Sarah binti Yusof", "Vikram Nair"
-    ]
+def _existing_technician_form(action: str, args: dict, prompt: str) -> ToolResult:
+    code = str(args.get("employee_code") or "").strip()
+    if not code or not re.search(r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", prompt, re.I):
+        return ToolResult(reply="Enter the technician's exact employee code to review the account.")
+    return _technician_form(action, args)
 
-    if is_auto:
-        name = raw_name if raw_name and not is_id_string(raw_name) and raw_name.lower() not in ("random", "default", "auto") else random.choice(MALAYSIAN_NAMES)
-        phone = args.get("phone") or args.get("phone_number") or f"+60 1{random.choice([2,3,4,6,7,8,9])}-{random.randint(200,999)} {random.randint(1000,9999)}"
-        specialty = args.get("specialty") or args.get("speciality") or random.choice([
-            "Heating and Cooling (HVAC)", "Refrigeration & Freezing", "Major Appliances (White Goods)",
-            "Consumer Electronics (Brown Goods)", "Cooking Equipment & Ovens"
-        ])
-        zone = args.get("zone") or args.get("branch") or random.choice([
-            "Kuala Lumpur (Cheras / Ampang / Bukit Bintang)",
-            "Selangor (Petaling Jaya / Subang Jaya / Sunway)",
-            "Penang (Georgetown / Bayan Lepas / Butterworth)",
-            "Johor (Johor Bahru / Iskandar Puteri / Skudai)"
-        ])
-        certs = args.get("certifications") or args.get("certs") or random.choice([
-            "EPA Section 608 Universal, Inverter Logic Board Specialist",
-            "ISCET Certified Tech, Electrical Safety Wireman A4",
-            "NASTeC Certified Master, Bosch / Thermador Master",
-            "Samsung Digital Master, R-410A / R-32 Safety Cert"
-        ])
-    else:
-        if not raw_name or is_id_string(raw_name):
-            raise CopilotError(
-                "To add a new technician, please provide the required information from the registration form:\n"
-                "- **Full Name** (e.g. Mohd Faris bin Azman — do not use technician ID as name)\n"
-                "- **Phone Number** (e.g. +60 12-345 6789)\n"
-                "- **Primary Specialty** (e.g. Heating & Cooling, Refrigeration, Major Appliances)\n"
-                "- **Zone / Region** (e.g. Kuala Lumpur, Selangor, Johor, Penang)\n"
-                "- **Certifications** (e.g. EPA Section 608, ISCET, Electrical Safety Wireman A4)\n\n"
-                "*(Or reply **'random'** or **'default'** to automatically generate realistic details)*"
-            )
-        name = raw_name
-        phone = (args.get("phone") or args.get("phone_number") or "+60 12-345 6789").strip()
-        specialty = (args.get("specialty") or args.get("speciality") or "Heating and Cooling").strip()
-        zone = (args.get("zone") or args.get("branch") or "Kuala Lumpur (Cheras / Ampang / Bukit Bintang)").strip()
-        certs = (args.get("certifications") or args.get("certs") or "EPA Section 608 Universal, Inverter Logic Board Specialist").strip()
 
-    if not name or is_id_string(name):
-        name = random.choice(MALAYSIAN_NAMES)
+def tool_edit_technician(args: dict, prompt: str = "") -> ToolResult:
+    return _existing_technician_form("edit", args, prompt)
 
-    # Determine employee code (e.g. T-107) and standard email (techid@cyberhub.com)
-    emp_code = args.get("employee_code")
-    if not emp_code:
-        try:
-            last_tech = _run(supabase.table("technician_profiles").select("id, employee_code").order("id", desc=True).limit(1)).data
-            if last_tech:
-                max_id = last_tech[0]["id"]
-                emp_code = f"T-{max_id + 1:03d}"
-            else:
-                emp_code = "T-001"
-        except Exception:
-            emp_code = f"T-{int(time.time()) % 1000:03d}"
 
-    email = f"{emp_code.lower()}@cyberhub.com"
-    password = args.get("password") or _generate_google_strong_password()
-
-    context = args.get("context") or ""
-    skills = args.get("skills") or [specialty]
-    if isinstance(skills, str):
-        skills = [x.strip() for x in re.split(r"[,&/]| and ", skills) if x.strip()]
-    resolved = resolve_skills(skills, "" if skills else context)
-    branch = resolve_branch(zone, strict=False) or resolve_branch(args.get("branch") or "", strict=False)
-    try:
-        years = int(args["years_experience"]) if args.get("years_experience") is not None else random.randint(3, 8)
-    except (TypeError, ValueError):
-        years = 4
-    values = {
-        "full_name": name,
-        "employee_code": emp_code,
-        "email": email,
-        "password": password,
-        "phone": phone,
-        "phone_number": phone,
-        "specialty": specialty,
-        "zone": zone,
-        "certifications": certs,
-        "certs": certs,
-        "avatar_url": "/logo1.png",
-        "years_experience": years,
-        "branch_id": branch["id"] if branch else None,
-        "branch_name": branch["name"] if branch else zone,
-        "skill_ids": [r["id"] for r in resolved],
-        "skill_names": [r["category"] for r in resolved],
-        "availability_status": args.get("availability_status") or "available",
-    }
-    extra = f" (ID: {emp_code}, Email: {email}, Specialty: {specialty}, Zone: {zone})"
-    return _write(prompt, f"Add {name} as technician",
-                  [{"table": "technician_profiles", "op": "create_technician", "values": values}], extra)
+def tool_delete_technician(args: dict, prompt: str = "") -> ToolResult:
+    return _existing_technician_form("delete", args, prompt)
 
 
 def tool_delete_spare_part(args: dict, prompt: str = "") -> ToolResult:
@@ -871,31 +588,23 @@ def tool_delete_spare_part(args: dict, prompt: str = "") -> ToolResult:
                   " You can undo it afterwards.")
 
 
-def tool_set_technician_status(args: dict, prompt: str = "") -> ToolResult:
-    status = str(args.get("status", "")).lower().replace(" ", "_").replace("-", "_")
-    status = {"on_job": "busy", "onjob": "busy"}.get(status, status)
-    if status not in ("available", "busy", "offline", "on_leave"):
-        raise CopilotError("Status must be available, busy, offline or on_leave")
-    t = find_tech(args.get("employee_code", ""))
-    return _write(prompt, f"Set {t['employee_code']} ({_pname(t)}) to {status}",
-                  [{"table": "technician_profiles", "op": "update", "key": t["user_id"], "set": {"availability_status": status}}])
-
-
 def tool_dispatch_technician(args: dict, prompt: str = "") -> ToolResult:
     req = find_request(args.get("booking_number", ""))
     tech = find_tech(args.get("employee_code", ""))
-    if req["status"] in ("completed", "closed", "cancelled"):
-        raise CopilotError(f"{req['booking_number']} is already {req['status']}, so it cannot be dispatched")
+    if req["status"] not in ("pending", "awaiting_assignment", "scheduled", "offered"):
+        raise CopilotError(f"{req['booking_number']} cannot be dispatched at its current stage")
+    if not tech.get("user_id"):
+        raise CopilotError("This technician has no linked account for job offers.")
     if not tech["is_dispatchable"] or tech["availability_status"] in ("offline", "on_leave"):
         raise CopilotError(f"{tech['employee_code']} is {tech['availability_status']} / not dispatchable right now")
-    active = _run(supabase.table("job_assignments").select("id,assignment_status,technician_profiles(employee_code)")
+    active = _run(supabase.table("job_assignments").select("id,assignment_status,technician_id")
                   .eq("repair_request_id", req["id"]).in_("assignment_status", ["offered", "accepted"])).data or []
-    if active and active[0]["technician_profiles"]["employee_code"] == tech["employee_code"]:
+    if any(a["technician_id"] == tech["user_id"] for a in active):
         raise CopilotError(f"{tech['employee_code']} already holds an active assignment for {req['booking_number']}")
-    ops, rows = [], []
+    ops = []
     prev = None
     for a in active:
-        prev = a["technician_profiles"]["employee_code"]
+        prev = a["technician_id"]
         ops.append({"table": "job_assignments", "op": "update", "key": a["id"], "set": {"assignment_status": "reassigned"},
                     "display": {"rows": []}})
     ops.append({"table": "job_assignments", "op": "insert",
@@ -903,7 +612,8 @@ def tool_dispatch_technician(args: dict, prompt: str = "") -> ToolResult:
                 "display": {"rows": [
                     {"label": "Technician", "from": prev or "Unassigned", "to": f"{tech['employee_code']} ({_pname(tech)})"},
                     {"label": "Offer", "from": "—", "to": "New job offer"}]}})
-    ops.append({"table": "repair_requests", "op": "update", "key": req["id"], "set": {"status": "offered"},
+    if req["status"] != "offered":
+        ops.append({"table": "repair_requests", "op": "update", "key": req["id"], "set": {"status": "offered"},
                 "display": {"rows": [{"label": f"{req['booking_number']} status", "from": req["status"], "to": "offered"}]}})
     return _write(prompt, f"Dispatch {tech['employee_code']} to {req['booking_number']}", ops)
 
@@ -931,12 +641,12 @@ def tool_set_certification_status(args: dict, prompt: str = "") -> ToolResult:
     status = str(args.get("status", "")).lower()
     if status not in ("verified", "pending", "rejected", "expired"):
         raise CopilotError("Certification status must be verified, pending, rejected or expired")
-    rows = _run(supabase.table("certifications").select("id,title,verification_status,technician_profiles(employee_code)")
+    rows = _run(supabase.table("certifications").select("id,title,verification_status,technician_id")
                 .eq("id", args.get("certification_id", ""))).data
     if not rows:
         raise CopilotError("Certification not found (use query_rows on certifications to get its id)")
     c = rows[0]
-    return _write(prompt, f"Mark '{c['title']}' ({c['technician_profiles']['employee_code']}) as {status}",
+    return _write(prompt, f"Mark '{c['title']}' ({c['technician_id']}) as {status}",
                   [{"table": "certifications", "op": "update", "key": c["id"], "set": {"verification_status": status}}])
 
 
@@ -961,17 +671,103 @@ def tool_dispatch_recommend(args: dict, prompt: str = "") -> ToolResult:
         raise CopilotError(f"Dispatch recommendation failed: {e}")
 
     if not res.candidates:
-        return _read(prompt, f"No dispatchable technicians found matching skill/zone requirements for {booking}.")
+        return ToolResult(reply=f"No dispatchable technicians found matching skill/zone requirements for {booking}.")
 
     lines = [f"Recommended technicians for order {res.booking_number} ({res.urgency} urgency):"]
     for c in res.candidates:
         bd = c.breakdown
-        dist_str = f"{bd.distance_km:.1f} km away" if bd.distance_km is not None else "zone matched"
+        dist_str = f"{bd.distance_km:.1f} km away" if bd.distance_km is not None else "distance unavailable"
         lines.append(f"• **{c.full_name}** ({c.employee_code}) — Score: {int(c.score * 100)}% | {dist_str} | {c.explanation}")
 
     top = res.candidates[0]
     lines.append(f"\nTop recommendation: **{top.employee_code}** ({top.full_name}). Say *'Dispatch {top.employee_code} to {res.booking_number}'* to prepare the assignment.")
-    return _read(prompt, "\n".join(lines))
+    return ToolResult(reply="\n".join(lines))
+
+
+def tool_send_chat_message(args: dict, prompt: str = "") -> ToolResult:
+    recipient = str(args.get("recipient") or "").strip()
+    message = str(args.get("message") or "").strip()
+    if not recipient or not message:
+        raise CopilotError("Specify both a recipient (e.g. T-101 or customer name) and a message.")
+
+    db = get_db()
+    clean = re.sub(r"^(?:technician|tech|customer|client|order)\s+", "", recipient, flags=re.I).strip()
+    thread_id = None
+    target_label = clean
+
+    m_tech = re.match(r"^(?:t(?:ech)?-?)?(\d+)$", clean, re.I)
+    if m_tech or clean.upper().startswith("T-"):
+        code = f"T-{int(m_tech.group(1)):03d}" if m_tech else clean.upper()
+        tech = find_tech(code)
+        thread_id = f"tech:{tech['employee_code']}"
+        target_label = f"{tech.get('full_name') or code} ({tech['employee_code']})"
+    elif clean.upper().startswith("ORD-") or clean.upper().startswith("CH-"):
+        req = find_request(clean.upper())
+        thread_id = f"order:{req['booking_number']}"
+        target_label = req["booking_number"]
+    else:
+        # Try matching technician by full name first, then customer by name/email
+        tech_rows = _select("technician_profiles", "employee_code,full_name", full_name=f"ilike:%{clean}%", limit=1)
+        if tech_rows:
+            thread_id = f"tech:{tech_rows[0]['employee_code']}"
+            target_label = f"{tech_rows[0].get('full_name')} ({tech_rows[0]['employee_code']})"
+        else:
+            cust_rows = _select("customers", "id,user_id,name,full_name,email", name=f"ilike:%{clean}%", limit=1)
+            if not cust_rows:
+                cust_rows = _select("customers", "id,user_id,name,full_name,email", email=f"ilike:%{clean}%", limit=1)
+            if cust_rows and (cust_rows[0].get("user_id") or cust_rows[0].get("id")):
+                uid = str(cust_rows[0].get("user_id") or cust_rows[0]["id"])
+                thread_id = f"client:{uid}"
+                target_label = cust_rows[0].get("name") or cust_rows[0].get("full_name") or clean
+
+    if not thread_id:
+        raise CopilotError(f'Could not find a chat recipient matching "{recipient}".')
+
+    actor_id = args.get("_actor_id")
+    row = {
+        "thread_id": thread_id,
+        "sender_role": "super_admin",
+        "sender_name": "Admin Copilot",
+        "text": message,
+        "message_type": "text",
+    }
+    if actor_id:
+        row["sender_id"] = actor_id
+    saved = db.table("chat_messages").insert(row).execute().data
+    if not saved:
+        raise CopilotError("Message delivery could not be confirmed.", 502)
+
+    try:
+        from core.security import log_audit_event
+        log_audit_event(
+            event_type="copilot.send_message",
+            actor_id=actor_id,
+            details={
+                "target": target_label,
+                "details": f"Sent message to {target_label}: {message[:120]}",
+                "actor_role": "super_admin",
+                "actor_name": "Admin Copilot",
+                "source": "copilot",
+                "reversible": True,
+                "revert_data": {
+                    "type": "chatMessageDelete",
+                    "messageId": saved[0]["id"],
+                    "threadId": thread_id,
+                    "text": message,
+                    "target": target_label,
+                },
+            },
+        )
+    except Exception:
+        pass
+
+    return ToolResult(
+        reply=f'Message sent to **{target_label}** (`{thread_id}`): "{message}"',
+        a2ui=[
+            {"type": "badge_row", "items": [{"label": "Delivered", "tone": "green"}, {"label": thread_id, "tone": "blue"}]},
+            {"type": "action_buttons", "buttons": [{"label": "Open Chats", "navigate": "/chats"}]},
+        ],
+    )
 
 
 TOOLS = {
@@ -980,15 +776,126 @@ TOOLS = {
     "set_global_setting": tool_set_global_setting, "update_spare_part": tool_update_spare_part,
     "add_spare_part": tool_add_spare_part, "delete_spare_part": tool_delete_spare_part,
     "add_technician": tool_add_technician,
-    "set_technician_status": tool_set_technician_status, "dispatch_technician": tool_dispatch_technician,
+    "edit_technician": tool_edit_technician, "delete_technician": tool_delete_technician,
+    "set_technician_status": tool_edit_technician, "dispatch_technician": tool_dispatch_technician,
     "dispatch_recommend": tool_dispatch_recommend,
     "cancel_order": tool_cancel_order, "set_certification_status": tool_set_certification_status,
     "set_review_visibility": tool_set_review_visibility,
+    "send_chat_message": tool_send_chat_message,
 }
 
 
-def run_tool(name: str, args: dict, prompt: str = "") -> ToolResult:
+READ_TOOLS = {"db_summary", "query_rows", "count_rows", "last_change", "dispatch_recommend"}
+
+ROLE_TOOL_ALLOWLIST = {
+    "super_admin": {"*"},
+    "admin": {
+        "db_summary", "query_rows", "count_rows", "last_change", "apply_latest",
+        "add_technician", "edit_technician", "delete_technician", "set_technician_status",
+        "dispatch_technician", "dispatch_recommend", "cancel_order",
+        "set_certification_status", "set_review_visibility", "send_chat_message",
+    },
+    "branch_admin": {
+        "db_summary", "query_rows", "count_rows", "last_change",
+        "add_technician", "edit_technician", "delete_technician", "set_technician_status",
+        "dispatch_technician", "dispatch_recommend", "cancel_order",
+        "set_certification_status", "send_chat_message",
+    },
+    "hr_manager": {
+        "db_summary", "query_rows", "count_rows",
+        "add_technician", "edit_technician", "delete_technician", "set_certification_status",
+    },
+    "executive": set(READ_TOOLS),
+    "technician": {"db_summary", "query_rows", "count_rows"},
+}
+
+
+def allowed_tools_for_role(role: Optional[str]) -> List[str]:
+    norm = (role or "executive").strip().lower()
+    allowed = ROLE_TOOL_ALLOWLIST.get(norm, set())
+    if "*" in allowed:
+        return sorted(TOOLS.keys())
+    return sorted(t for t in TOOLS.keys() if t in allowed)
+
+
+def run_tool(
+    name: str,
+    args: dict,
+    prompt: str = "",
+    *,
+    can_write: bool = True,
+    actor_id: Optional[str] = None,
+    actor_role: Optional[str] = None,
+) -> ToolResult:
+    if not can_write and name not in READ_TOOLS:
+        raise CopilotError("Administrator access is required for this command.", 403)
+    if actor_role:
+        norm = actor_role.strip().lower()
+        allowed = ROLE_TOOL_ALLOWLIST.get(norm, set())
+        if "*" not in allowed and name not in allowed:
+            raise CopilotError(f"Role '{norm}' is not authorized to run '{name}'.", 403)
     fn = TOOLS.get(name)
     if not fn:
         raise CopilotError(f'Unknown tool "{name}"')
-    return fn(args or {}, prompt)
+    merged_args = dict(args or {})
+    if actor_id:
+        merged_args["_actor_id"] = actor_id
+    return fn(merged_args, prompt)
+
+
+def build_plan(
+    goal: str,
+    steps: List[Dict[str, Any]],
+    *,
+    actor_id: Optional[str] = None,
+    actor_role: Optional[str] = None,
+    can_write: bool = True,
+) -> Dict[str, Any]:
+    """Execute a multi-step Copilot plan, returning individually approvable proposals and an a2ui.v1 timeline."""
+    from backend.ai.a2ui import build_a2ui_v1
+
+    ordered_steps = []
+    proposals: List[Dict[str, Any]] = []
+    timeline_items: List[Dict[str, Any]] = []
+    for idx, step in enumerate(steps or [], start=1):
+        tool_name = str(step.get("tool") or "").strip()
+        tool_args = dict(step.get("args") or {})
+        label = str(step.get("label") or tool_name or f"Step {idx}")
+        res = run_tool(tool_name, tool_args, label, can_write=can_write, actor_id=actor_id, actor_role=actor_role)
+        step_props = list(res.proposals or [])
+        proposals.extend(step_props)
+        timeline_items.append({
+            "title": f"Step {idx}: {label}",
+            "detail": res.reply,
+        })
+        ordered_steps.append({
+            "step": idx,
+            "tool": tool_name,
+            "label": label,
+            "reply": res.reply,
+            "proposal_ids": [p.get("id") for p in step_props if p.get("id")],
+        })
+
+    components: List[Dict[str, Any]] = [
+        {"type": "text", "text": f"Plan: {goal} ({len(ordered_steps)} steps)"},
+        {"type": "timeline", "items": timeline_items},
+    ]
+    for p in proposals:
+        if p.get("id"):
+            components.append({
+                "type": "confirm_card",
+                "title": p.get("summary") or "Pending step approval",
+                "text": f"Proposal {p['id']} ({p.get('status', 'pending')})",
+                "action": {
+                    "intent": "approve_change",
+                    "label": "Approve Step",
+                    "payload": {"changeId": p["id"]},
+                },
+            })
+
+    return {
+        "goal": goal,
+        "steps": ordered_steps,
+        "proposals": proposals,
+        "ui": build_a2ui_v1(components, surface_id="copilot-plan"),
+    }

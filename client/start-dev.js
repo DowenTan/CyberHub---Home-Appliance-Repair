@@ -6,10 +6,12 @@ import { existsSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const backendDir = path.resolve(__dirname, '../backend');
+const projectDir = path.resolve(__dirname, '..');
 
 // Find valid Python binary (handle Miniconda and system PATH)
 function getPythonCommand() {
+  const projectPython = path.join(projectDir, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  if (existsSync(projectPython)) return projectPython;
   const minicondaWin = path.join(process.env.USERPROFILE || 'C:\\Users\\User', 'miniconda3', 'python.exe');
   if (process.platform === 'win32' && existsSync(minicondaWin)) {
     return minicondaWin;
@@ -66,8 +68,8 @@ async function startUvicorn() {
   console.log('\x1b[36m%s\x1b[0m', `⚡ [Uvicorn] Starting FastAPI backend on http://${bindHost}:8000 (bind: ${bindHost})...`);
   const pythonBin = getPythonCommand();
   const proc = spawn(pythonBin, ['-m', 'uvicorn', 'main:app', '--host', bindHost, '--port', '8000', '--reload'], {
-    cwd: backendDir,
-    shell: true,
+    cwd: projectDir,
+    windowsHide: true,
     stdio: 'inherit',
   });
   return proc;

@@ -60,8 +60,8 @@ def test_technician_shape_includes_profile_columns():
     assert shaped["code"] == "T-088"
     assert shaped["name"] == "Kavitha Rajan"
     assert shaped["email"] == "t-088@cyberhub.com"
-    assert shaped["phone"] == "+6012-3334444"
-    assert shaped["phoneNumber"] == "+6012-3334444"
+    assert shaped["phone"] == "+60 12-333 4444"
+    assert shaped["phoneNumber"] == "+60 12-333 4444"
     assert shaped["avatar"] == "/logo1.png"
     assert shaped["avatarPath"] == "/logo1.png"
     assert shaped["accountStatus"] == "active"
@@ -69,3 +69,43 @@ def test_technician_shape_includes_profile_columns():
     assert shaped["lastLoginAt"] == "2026-11-13T20:00:00Z"
     assert shaped["bio"] == "Certified specialist"
     assert shaped["status"] == "AVAILABLE"
+
+
+def test_technician_create_and_update_payload_fields():
+    from routers.technicians import _generate_google_strong_password
+    pwd = _generate_google_strong_password()
+    assert any(c.islower() for c in pwd)
+    assert any(c.isupper() for c in pwd)
+    assert any(c.isdigit() for c in pwd)
+    assert any(c in "!@#$%^&*" for c in pwd)
+
+    tc = TechnicianCreate(
+        code="T-200",
+        full_name="Ahmad Faiz bin Daud",
+        specialty="Commercial Freezers",
+        zone="Selangor (Petaling Jaya / Subang Jaya / Sunway)",
+        phoneNumber="+60173334444",
+        certs="Master Technician, EPA Universal 608 Certified",
+        status="AVAILABLE"
+    )
+    assert tc.resolved_name == "Ahmad Faiz bin Daud"
+    assert tc.specialty == "Commercial Freezers"
+    assert tc.zone == "Selangor (Petaling Jaya / Subang Jaya / Sunway)"
+
+    tu = TechnicianUpdate(
+        full_name="Ahmad Faiz bin Daud Updated",
+        specialty="Smart Inverter HVAC",
+        phoneNumber="+60178889999",
+        certs="EPA 608 Universal, IEEE Microelectronics",
+        status="BUSY"
+    )
+    assert tu.full_name == "Ahmad Faiz bin Daud Updated"
+    assert tu.specialty == "Smart Inverter HVAC"
+    assert tu.status == "BUSY"
+
+
+
+def test_missing_profile_fields_stay_unreported():
+    tech = _shape({"id": 4, "employee_code": "T-004"})
+    for field in ("name", "email", "phone", "specialty", "zone", "customerComment", "certs", "bio", "rating"):
+        assert not tech[field], field

@@ -27,11 +27,13 @@ import { Transition } from './src/shared/Transition'
 import { subscribeToPush } from './src/notifications/push'
 import StartupLoading from './src/shared/StartupLoading'
 import AccountDeletionPage from './src/accountDeletion/AccountDeletionPage'
+import MobileChatNotifications from './src/chat/MobileChatNotifications'
+import MembershipPage from './src/membership/MembershipPage'
 
 function Main() {
   const { t } = useAppearance()
   const { account, session, deletion, deletionCompleted, loading, error, reload, signOut } = useAuth()
-  const [screen, setScreen] = useState<'dashboard' | 'auth' | 'signup' | 'records' | 'permissions' | 'notifications' | 'appliance-details' | 'add-appliance' | 'add-repair' | 'repair-details' | 'profile' | 'settings' | 'about'>('dashboard')
+  const [screen, setScreen] = useState<'dashboard' | 'auth' | 'signup' | 'records' | 'permissions' | 'notifications' | 'appliance-details' | 'add-appliance' | 'add-repair' | 'repair-details' | 'profile' | 'settings' | 'about' | 'membership'>('dashboard')
   const securityOpen = useRef(false)
   securityOpen.current = screen === 'settings'
   const [recovery, setRecovery] = useState<RecoveryLink | 'request' | null>(null)
@@ -100,6 +102,7 @@ function Main() {
   if (pendingRegistrationEmail && !account) return <RegistrationOtpPage email={pendingRegistrationEmail} onBack={() => { setPendingRegistrationEmail(''); setScreen('signup') }} onVerified={() => { setPendingRegistrationEmail(''); home() }} />
   if ((screen === 'auth' || screen === 'signup') && !account) return enter(<AuthScreen onForgot={() => setRecovery('request')} mode={screen === 'signup' ? 'register' : 'login'} notice={authNotice} onBack={() => { setAuthNotice(''); home() }} onSwitch={() => { setAuthNotice(''); setScreen(screen === 'auth' ? 'signup' : 'auth') }} onRegistered={setPendingRegistrationEmail} />)
   if (screen === 'about') return enter(<AboutPage onBack={home} />)
+  if (screen === 'membership') return enter(<MembershipPage onBack={home} onSubscribed={() => setRevision(value => value + 1)} />)
   if (screen === 'settings') return enter(<SettingsPage onBack={home} onSignedOut={() => { setAuthNotice('Sign in to check your account status.'); setScreen('auth') }} />)
   if (screen === 'permissions') return enter(<PermissionGate onComplete={home} />)
   if (screen === 'profile' && account) return enter(<ProfilePage key={account.id} onBack={home} />)
@@ -107,7 +110,12 @@ function Main() {
   if (screen === 'records' && account) return enter(<RecordsPage key={account.id} onBack={home} onSaved={() => setRevision(value => value + 1)} />)
   if ((screen === 'add-appliance' || screen === 'appliance-details') && account) return enter(<AppliancePage key={screen + applianceId} id={screen === 'appliance-details' ? applianceId : undefined} onBack={home} onSaved={() => setRevision(value => value + 1)} />)
   if ((screen === 'add-appliance' || screen === 'add-repair') && account) return enter(<ServiceForm key={screen} kind={screen === 'add-appliance' ? 'appliance' : 'repair'} onBack={home} onSaved={() => { setDashboardTab(screen === 'add-appliance' ? 'Appliances' : 'Repairs'); setRevision(value => value + 1); home() }} onAddAppliance={() => { setDashboardTab('Appliances'); setScreen('add-appliance') }} />)
-  return enter(<Dashboard onRepairDetails={id => { setRepairId(id); setDashboardTab('Repairs'); setScreen('repair-details') }} onAbout={() => { setDashboardTab('My space'); setScreen('about') }} onSettings={() => { setDashboardTab('My space'); setScreen('settings') }} onApplianceDetails={id => { setApplianceId(id); setDashboardTab('Appliances'); setScreen('appliance-details') }} key={`${account?.id ?? 'guest'}-${revision}`} onAuth={() => setScreen('auth')} onRecords={() => setScreen(account ? 'records' : 'auth')} onPermissions={() => setScreen('permissions')} openNotifications={screen === 'notifications'} onNotificationsClose={home} onEditProfile={() => { setDashboardTab('My space'); setScreen(account ? 'profile' : 'auth') }} initialTab={dashboardTab} onTabChange={setDashboardTab} onAddAppliance={() => { setDashboardTab('Appliances'); setScreen(account ? 'add-appliance' : 'auth') }} onAddRepair={() => { setDashboardTab('Repairs'); setScreen(account ? 'add-repair' : 'auth') }} />)
+  return (
+    <View style={{ flex: 1 }}>
+      {enter(<Dashboard onRepairDetails={id => { setRepairId(id); setDashboardTab('Repairs'); setScreen('repair-details') }} onAbout={() => { setDashboardTab('My space'); setScreen('about') }} onMembership={() => { setDashboardTab('My space'); setScreen(account ? 'membership' : 'auth') }} onSettings={() => { setDashboardTab('My space'); setScreen('settings') }} onApplianceDetails={id => { setApplianceId(id); setDashboardTab('Appliances'); setScreen('appliance-details') }} key={`${account?.id ?? 'guest'}-${revision}`} onAuth={() => setScreen('auth')} onRecords={() => setScreen(account ? 'records' : 'auth')} onPermissions={() => setScreen('permissions')} openNotifications={screen === 'notifications'} onNotificationsClose={home} onEditProfile={() => { setDashboardTab('My space'); setScreen(account ? 'profile' : 'auth') }} initialTab={dashboardTab} onTabChange={setDashboardTab} onAddAppliance={() => { setDashboardTab('Appliances'); setScreen(account ? 'add-appliance' : 'auth') }} onAddRepair={() => { setDashboardTab('Repairs'); setScreen(account ? 'add-repair' : 'auth') }} />)}
+      <MobileChatNotifications onOpenChat={() => { setDashboardTab('Chat'); setScreen('dashboard') }} />
+    </View>
+  )
 }
 
 function AppContent() {

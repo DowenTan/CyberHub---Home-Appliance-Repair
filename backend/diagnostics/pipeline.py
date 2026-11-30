@@ -278,10 +278,22 @@ def run_assessment(
             diag_output.suggested_urgency = UrgencyLevel.EMERGENCY
             diag_output.customer_safety_advice = CRITICAL_SAFETY_ADVICE
 
-        # Drop any sku not in candidate parts
+        # Drop any sku not in candidate parts and flag ungrounded causes/SKUs
         valid_skus = set(active_catalog.keys())
+        invalid_sku_cited = False
+        missing_evidence = False
+        grounded_causes = []
         for cause in diag_output.probable_causes:
+            bad_skus = [sku for sku in cause.part_skus if sku not in valid_skus]
+            if bad_skus:
+                invalid_sku_cited = True
             cause.part_skus = [sku for sku in cause.part_skus if sku in valid_skus]
+            if not str(getattr(cause, "reasoning", "") or "").strip():
+                missing_evidence = True
+            else:
+                grounded_causes.append(cause)
+        if grounded_causes:
+            diag_output.probable_causes = grounded_causes
 
         # Vision unavailable penalty
         if not vision_available or (not processed_images and media_list):
@@ -311,7 +323,15 @@ def run_assessment(
         if diag_output.confidence < settings.DIAG_MIN_CONFIDENCE:
             status = "low_confidence"
 
-        needs_review = has_critical or (status == "low_confidence") or (diag_output.suggested_urgency == UrgencyLevel.EMERGENCY)
+        needs_review = (
+            has_critical
+            or (status == "low_confidence")
+            or (diag_output.suggested_urgency == UrgencyLevel.EMERGENCY)
+            or invalid_sku_cited
+            or missing_evidence
+        )
+        if needs_review and status == "completed":
+            status = "needs_review"
 
         total_latency = int((time.time() - start_time) * 1000)
 

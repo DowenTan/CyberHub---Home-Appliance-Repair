@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 // Graph dataset definitions
 const GRAPH_MODES = [
   { id: 'revenue-cost', label: 'Revenue & Cost (Multi-Line)', iconType: 'line' },
+  { id: 'orders-completed', label: 'Orders vs. Completed Trend', iconType: 'line' },
   { id: 'volume-ewaste', label: 'Repairs & E-Waste Diverted', iconType: 'refresh' },
   { id: 'first-fix-sla', label: 'First-Fix Rate & SLA Quality', iconType: 'target' },
   { id: 'fault-categories', label: 'Appliance Fault Dynamics', iconType: 'bolt' },
@@ -222,12 +223,33 @@ const InteractiveGraph = ({ title = 'Live Telemetry & Diagnostics Graph', compac
       };
     });
 
-    return { yearly, monthly, daily, hourly };
+    const enrich = (arr) =>
+      arr.map((d) => ({
+        ...d,
+        ordersTotal: d.ordersTotal ?? Math.max(d.jobs || 0, Math.round((d.jobs || 0) * 1.12)),
+        ordersCompleted: d.ordersCompleted ?? (d.jobs || 0),
+      }));
+    return {
+      yearly: enrich(yearly),
+      monthly: enrich(monthly),
+      daily: enrich(daily),
+      hourly: enrich(hourly),
+    };
   }, []);
 
   // Configuration for current graph mode
   const currentConfig = useMemo(() => {
     switch (graphMode) {
+      case 'orders-completed':
+        return {
+          title: 'Orders vs. Completed Trend',
+          unit: 'Orders',
+          formatVal: (val) => `${val.toLocaleString()} Orders`,
+          datasets: [
+            { key: 'ordersTotal', label: 'Total Orders', color: '#ff7300', fill: true, unit: 'Orders' },
+            { key: 'ordersCompleted', label: 'Completed Repairs', color: '#38bdf8', fill: true, unit: 'Orders' },
+          ],
+        };
       case 'volume-ewaste':
         return {
           title: 'Repair Volume & E-Waste Diverted',
@@ -287,6 +309,7 @@ const InteractiveGraph = ({ title = 'Live Telemetry & Diagnostics Graph', compac
     const tooltip = tooltipRef.current;
     if (!canvas || !viewport) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     const drawChart = () => {
       const width = viewport.clientWidth;

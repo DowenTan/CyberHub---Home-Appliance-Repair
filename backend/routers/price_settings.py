@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
+from core.dashboard_accounts import saved_row
 from core.database import supabase
 from core.security import current_user, require_mfa_write, require_role
 from models.pricing import GlobalPrices, SparePartCreate, SparePartUpdate
@@ -32,7 +33,8 @@ async def update_global_prices(prices: GlobalPrices):
         "emergency_multiplier": prices.emergency_multiplier,
     }
     response = supabase.table('global_settings').update(data).eq('id', 1).execute()
-    return {"message": "Prices updated successfully", "data": response.data}
+    row = saved_row(response, missing=True)
+    return {"message": "Prices updated successfully", "data": [row]}
 
 
 @router.get("/parts")
@@ -89,12 +91,12 @@ async def create_spare_part(part: SparePartCreate):
         "name": part.name,
         "category": part.category,
         "supplier_cost": part.supplier_cost,
-        "markup_percentage": part.markup_percentage,
-        "final_price": _final_price(part.supplier_cost, part.markup_percentage),
+        "markup_percentage": int(round(part.markup_percentage)),
+        "final_price": _final_price(part.supplier_cost, round(part.markup_percentage)),
         "is_active": part.is_active,
     }
     response = supabase.table('spare_parts_catalog').insert(row).execute()
-    return response.data[0] if response.data else row
+    return saved_row(response)
 
 
 @router.patch("/parts/{sku}", dependencies=[Depends(require_role("super_admin", "admin")), Depends(require_mfa_write)])
@@ -118,13 +120,13 @@ def update_spare_part(sku: str, part: SparePartUpdate):
     if part.supplier_cost is not None:
         data["supplier_cost"] = cost
     if part.markup_percentage is not None:
-        data["markup_percentage"] = markup
+        data["markup_percentage"] = int(round(markup))
     if part.supplier_cost is not None or part.markup_percentage is not None:
-        data["final_price"] = _final_price(cost, markup)
+        data["final_price"] = _final_price(cost, round(markup))
 
     if data:
-        supabase.table('spare_parts_catalog').update(data).eq('sku', sku).execute()
-    return {"message": f"Part {sku} updated", "data": data}
+        current = saved_row(supabase.table('spare_parts_catalog').update(data).eq('sku', sku).execute(), missing=True)
+    return {"message": f"Part {sku} updated", "data": current}
 
 
 @router.delete("/parts/{sku}", dependencies=[Depends(require_role("super_admin", "admin")), Depends(require_mfa_write)])

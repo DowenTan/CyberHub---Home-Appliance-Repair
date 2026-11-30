@@ -1,3 +1,4 @@
+import { useFormSave } from '../hooks/useFormSave.js';
 import React, { useState, useMemo } from 'react';
 
 /**
@@ -11,56 +12,57 @@ export default function BatchDispatchPlanner({
   onApplyPlan,
   onClose,
 }) {
+  const { save, saving, saveError } = useFormSave();
   const [selectedBranch, setSelectedBranch] = useState('Klang Valley');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [planApplied, setPlanApplied] = useState(false);
   const [appliedUndoToken, setAppliedUndoToken] = useState(null);
 
-  // Filter available orders for this branch
+  // Filter pending/awaiting orders for dispatch planning
   const branchOrders = useMemo(() => {
-    return orders.filter(
-      (o) => (o.status || '').toUpperCase() !== 'COMPLETED' && (o.status || '').toUpperCase() !== 'CANCELLED'
-    );
+    return orders.filter((o) => {
+      const st = (o.status || '').toUpperCase();
+      return st === 'PENDING' || st === 'AWAITING_ASSIGNMENT' || (st !== 'COMPLETED' && st !== 'CANCELLED' && !o.assignedTech);
+    });
   }, [orders]);
 
   // Active technicians for branch
   const branchTechs = useMemo(() => {
-    const active = technicians.filter((t) => (t.status || '').toUpperCase() !== 'OFFLINE');
-    return active.length > 0 ? active.slice(0, 5) : technicians.slice(0, 4);
+    const active = technicians.filter((t) => {
+      const st = (t.status || '').toUpperCase();
+      return st !== 'OFFLINE' && st !== 'ON_LEAVE';
+    });
+    return active.length > 0 ? active : technicians;
   }, [technicians]);
 
-  // Simulated batch schedule mapping
+  // Deterministic assignment plan based on live orders and technician availability
   const planData = useMemo(() => {
     const assignments = [];
     const unassigned = [];
-    let currentKm = 0;
 
     branchOrders.forEach((ord, idx) => {
-      if (idx < branchTechs.length * 3) {
+      if (branchTechs.length > 0 && idx < branchTechs.length * 3) {
         const assignedTech = branchTechs[idx % branchTechs.length];
         const slotHour = 9 + Math.floor(idx / branchTechs.length) * 2;
-        const distKm = 4.5 + ((idx * 3.2) % 12);
-        currentKm += distKm;
 
         assignments.push({
           orderId: ord.id,
           customer: ord.customer,
           appliance: ord.appliance,
-          techCode: assignedTech.code || `T-00${(idx % 4) + 1}`,
-          techName: assignedTech.name || 'Field Specialist',
+          zone: ord.location || assignedTech.zone || selectedBranch,
+          techCode: assignedTech.code,
+          techName: assignedTech.name || assignedTech.full_name || assignedTech.code,
           startStr: `${slotHour < 10 ? '0' : ''}${slotHour}:00`,
           endStr: `${slotHour + 1 < 10 ? '0' : ''}${slotHour + 1}:30`,
-          distKm: Math.round(distKm * 10) / 10,
-          score: 94 - idx * 2,
         });
       } else {
         unassigned.push({
           orderId: ord.id,
           appliance: ord.appliance,
           urgency: ord.urgency || 'NORMAL',
-          reasonCode: idx % 2 === 0 ? 'no_capacity' : 'no_skill',
-          reasonText: idx % 2 === 0 ? 'Technicians at maximum daily shift cap' : 'No verified technician available',
+          reasonCode: branchTechs.length === 0 ? 'no_technicians' : 'no_capacity',
+          reasonText: branchTechs.length === 0 ? 'No active technicians available' : 'Technicians at maximum daily shift cap',
         });
       }
     });
@@ -70,25 +72,19 @@ export default function BatchDispatchPlanner({
     return {
       assignments,
       unassigned,
-      totalKm: Math.round(currentKm * 10) / 10,
       assignedPct,
-      balanceScore: '0.88 (Optimal)',
-      co2Kg: Math.round(currentKm * 0.142 * 10) / 10,
     };
-  }, [branchOrders, branchTechs]);
+  }, [branchOrders, branchTechs, selectedBranch]);
 
   const handleRunOptimize = () => {
-    setIsOptimizing(true);
-    setTimeout(() => {
-      setIsOptimizing(false);
-    }, 450);
+    setIsOptimizing(false);
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
+    if (!await save(() => onApplyPlan?.(planData.assignments))) return;
     setPlanApplied(true);
     const token = `UNDO-${Date.now()}`;
     setAppliedUndoToken(token);
-    onApplyPlan?.(planData.assignments);
   };
 
   const handleUndo = () => {
@@ -292,7 +288,7 @@ export default function BatchDispatchPlanner({
                       >
                         <div style={{ color: '#ff7300', fontWeight: 600 }}>#{a.orderId}</div>
                         <div style={{ color: '#cbd5e1' }}>{a.startStr} - {a.endStr}</div>
-                        <div style={{ color: '#9ca3af', fontSize: '9.5px' }}>{a.distKm} km · {a.appliance}</div>
+                        <div style={{ color: '#9ca3af', fontSize: '9.5px' }}>{a.zone} · {a.appliance}</div>
                       </div>
                     ))}
                   </div>
@@ -316,7 +312,7 @@ export default function BatchDispatchPlanner({
         >
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '8px' }}>
-              Plan KPIs & Telemetry
+              Plan Summary
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '12px' }}>
@@ -325,16 +321,16 @@ export default function BatchDispatchPlanner({
                 <div style={{ fontSize: '16px', fontWeight: 700, color: '#2ed573' }}>{planData.assignedPct}%</div>
               </div>
               <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '10px', color: '#9ca3af' }}>Total Road Km</div>
-                <div style={{ fontSize: '16px', fontWeight: 700, color: '#38bdf8' }}>{planData.totalKm} km</div>
+                <div style={{ fontSize: '10px', color: '#9ca3af' }}>Queued Orders</div>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: '#38bdf8' }}>{branchOrders.length}</div>
               </div>
               <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '10px', color: '#9ca3af' }}>CO₂ Emissions</div>
-                <div style={{ fontSize: '14px', fontWeight: 600, color: '#fff' }}>{planData.co2Kg} kg</div>
+                <div style={{ fontSize: '10px', color: '#9ca3af' }}>Active Techs</div>
+                <div style={{ fontSize: '14px', fontWeight: 600, color: '#fff' }}>{branchTechs.length}</div>
               </div>
               <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px', borderRadius: '6px' }}>
-                <div style={{ fontSize: '10px', color: '#9ca3af' }}>Workload Balance</div>
-                <div style={{ fontSize: '14px', fontWeight: 600, color: '#ff7300' }}>0.88</div>
+                <div style={{ fontSize: '10px', color: '#9ca3af' }}>Assigned Jobs</div>
+                <div style={{ fontSize: '14px', fontWeight: 600, color: '#ff7300' }}>{planData.assignments.length}</div>
               </div>
             </div>
 
@@ -365,11 +361,13 @@ export default function BatchDispatchPlanner({
 
           {/* Action buttons */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {saveError && <span role="alert">{saveError}</span>}
             {!planApplied ? (
               <button
                 type="button"
                 className="ch-btn ch-btn-primary"
                 onClick={handleApply}
+                disabled={saving}
                 style={{
                   fontSize: '12px',
                   padding: '8px',

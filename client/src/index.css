@@ -609,6 +609,9 @@ html, body, #root {
   display: flex !important;
   flex-direction: column !important;
   padding-top: 16px !important;
+  background: #01081f !important;
+  border-left: 1px solid rgba(255, 115, 0, 0.22) !important;
+  color: #f8fafc !important;
 }
 
 .nav-list-link.active {
@@ -1651,3 +1654,56 @@ html, body, #root {
 }
 
 
+
+.app-right .record-details {
+  background: rgba(5, 19, 64, 0.45);
+  border: 1px solid rgba(255, 115, 0, 0.2);
+  border-radius: 10px;
+  margin: 10px 14px;
+  padding: 14px;
+}
+.record-details { padding: 1rem; }
+.record-details h2, .record-details h3 {
+  font-size: 0.92rem;
+  margin: 0 0 0.75rem;
+  color: #ff7300;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.record-details dl { margin: 0 0 1rem; }
+.record-details dl div, .sidebar-activity {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.55rem 0;
+}
+.record-details dt, .record-details small { font-size: 0.76rem; color: #94a3b8; }
+.record-details dd, .sidebar-activity p {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+  color: #e2e8f0;
+  font-size: 0.84rem;
+}
+.app-right .record-details button {
+  margin: 0.5rem 0.5rem 0 0;
+  background: rgba(255, 115, 0, 0.14);
+  color: #ff7300;
+  border: 1px solid rgba(255, 115, 0, 0.35);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-right .record-details button:hover:not(:disabled) {
+  background: rgba(255, 115, 0, 0.25);
+}
+.app-right .record-details a {
+  display: inline-block;
+  margin: 0.5rem 0.5rem 0 0;
+  color: #ff7300;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-right .record-details a:hover {
+  text-decoration: underline;
+}

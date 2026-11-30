@@ -1,7 +1,14 @@
+import { chatTime, chatReadTime, technicianMessage, useChatInbox, useSharedChat } from '../hooks/useSharedChat.js';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
 import ChatAttachmentMenu from '../components/ChatAttachmentMenu.jsx';
+import ChatCopilotBanner, { useChatCopilotCommand } from '../components/ChatCopilotBanner.jsx';
+import ChatAssistStrip from '../components/ChatAssistStrip.jsx';
 import CustomerChatSubpage from '../components/CustomerChatSubpage.jsx';
+import DocumentPreviewModal from '../components/DocumentPreviewModal.jsx';
+import { usePresenceStore } from '../store/usePresenceStore.js';
+import { getRoleAvatarStyle } from '../lib/avatarRoleBorder.js';
+import RoleAvatarBadge from '../components/RoleAvatarBadge.jsx';
 import {
   useTechChatStore,
   FREQUENT_DISPATCH_TEXTS,
@@ -9,54 +16,68 @@ import {
 
 export default function Chats({ defaultTab = 'technicians' }) {
   const [chatSubpage, setChatSubpage] = useState(defaultTab);
-  const technicians = useDashboardStore((state) => state.technicians || []);
+  const roster = useDashboardStore((state) => state.technicians);
+  const isOnline = usePresenceStore((state) => state.isOnline);
+  usePresenceStore((state) => state.onlineTechCodes);
+  usePresenceStore((state) => state.onlineUserIds);
+  const { threads: summaries, error: inboxError } = useChatInbox(chatSubpage === 'technicians');
+  const technicians = useMemo(() => {
+    const rows = new Map(roster.map((t) => [String(t.code || t.id).trim().toUpperCase(), t]));
+    for (const summary of summaries) {
+      if (summary.thread_id.startsWith('archived-tech:')) {
+        const code = summary.thread_id;
+        rows.set(code, { code, name: 'Former technician ' + code.split(':').at(-1), summary, archived: true });
+        continue;
+      }
+      if (!summary.thread_id.startsWith('tech:')) continue;
+      const code = summary.thread_id.slice(5);
+      rows.set(code, { ...(rows.get(code) || { name: summary.participant_name || code }), code, summary });
+    }
+    return [...rows.values()];
+  }, [roster, summaries]);
   const {
-    threads,
     activeTech,
-    showCipherView,
-    isTyping,
     openChatWithTech,
-    toggleCipherView,
-    sendMessage,
-    startCall,
-    clearThread,
   } = useTechChatStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'chatted' | 'available' | 'busy'
   const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'name' | 'code' | 'rating'
-  const [inputText, setInputText] = useState('');
+  const [editingMsgId, setEditingMsgId] = useState(null);
+  const [editingMsgText, setEditingMsgText] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Default select first technician if none active
+  // Keep the selected technician stable as the inbox refreshes.
   useEffect(() => {
-    if (!activeTech && technicians.length > 0) {
+    if (chatSubpage === 'technicians' && !activeTech && technicians.length > 0) {
       openChatWithTech(technicians[0]);
     }
-  }, [activeTech, technicians, openChatWithTech]);
+  }, [activeTech, technicians, openChatWithTech, chatSubpage]);
 
-  const activeCode = activeTech?.code || technicians[0]?.code || 'T-001';
-  const currentMessages = useMemo(() => threads[activeCode] || [], [threads, activeCode]);
+  const activeCode = activeTech?.code || technicians[0]?.code;
+  const activeThreadId = activeCode && chatSubpage === 'technicians' ? (activeTech?.archived ? activeCode : `tech:${activeCode}`) : null;
+  const chat = useSharedChat(activeThreadId);
+  const copilot = useChatCopilotCommand({ threadId: activeThreadId, participantName: activeTech?.name });
+  const { draft: inputText, setDraft: setInputText } = chat;
+  const currentMessages = useMemo(() => chat.messages.map(technicianMessage), [chat.messages]);
 
   // Scroll to bottom on message change
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [currentMessages, isTyping]);
+    messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+  }, [currentMessages]);
 
   // Filter and sort technicians
   const processedTechnicians = useMemo(() => {
     return technicians
       .map((t) => {
-        const code = t.code || t.id || 'T-000';
-        const threadList = threads[code] || [];
-        const lastMsg = threadList[threadList.length - 1];
+        const summary = t.summary;
         return {
           ...t,
-          threadList,
-          hasHistory: threadList.length > 0,
-          lastMessage: lastMsg?.text || (lastMsg?.type === 'call_event' ? lastMsg.text : 'No chat history'),
-          lastMessageTime: lastMsg?.timestamp || '',
+          hasHistory: Boolean(summary),
+          lastMessage: summary?.last_message || 'No chat history',
+          lastMessageTime: chatTime(summary?.last_message_time),
         };
       })
       .filter((t) => {
@@ -76,7 +97,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
 
         // Pill filter
         if (activeFilter === 'chatted') return t.hasHistory;
-        if (activeFilter === 'available') return (t.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE';
+        if (activeFilter === 'available') return (t.status || 'UNKNOWN').toUpperCase() === 'AVAILABLE';
         if (activeFilter === 'busy') {
           const s = (t.status || '').toUpperCase();
           return s === 'ON_JOB' || s === 'BUSY';
@@ -87,19 +108,23 @@ export default function Chats({ defaultTab = 'technicians' }) {
         if (sortBy === 'recent') {
           if (a.hasHistory && !b.hasHistory) return -1;
           if (!a.hasHistory && b.hasHistory) return 1;
-          return (b.threadList?.length || 0) - (a.threadList?.length || 0);
+          return (b.summary?.last_message_time || '').localeCompare(a.summary?.last_message_time || '');
         }
         if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
         if (sortBy === 'code') return (a.code || '').localeCompare(b.code || '');
         if (sortBy === 'rating') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
         return 0;
       });
-  }, [technicians, threads, searchQuery, activeFilter, sortBy]);
+  }, [technicians, searchQuery, activeFilter, sortBy]);
 
   const handleSend = () => {
-    if (!inputText.trim()) return;
-    sendMessage(activeCode, inputText);
-    setInputText('');
+    if (copilot.isSuperAdmin && inputText.trim().startsWith('/')) {
+      const cmd = inputText;
+      setInputText('');
+      void copilot.runSlashCommand(cmd);
+      return;
+    }
+    void chat.send();
   };
 
   const handleKeyDown = (e) => {
@@ -113,10 +138,6 @@ export default function Chats({ defaultTab = 'technicians' }) {
     setInputText(text);
     inputRef.current?.focus();
   };
-
-  const currentTechData = useMemo(() => {
-    return technicians.find((t) => t.code === activeCode) || activeTech;
-  }, [technicians, activeCode, activeTech]);
 
   return (
     <div
@@ -149,7 +170,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff7300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
             </svg>
-            <span>Field Fleet Encrypted Radio & Chats</span>
+            <span>Field Fleet Chats</span>
             <span
               style={{
                 fontSize: '11px',
@@ -161,11 +182,11 @@ export default function Chats({ defaultTab = 'technicians' }) {
                 fontWeight: 600,
               }}
             >
-              [E2EE Active]
+              Shared inbox
             </span>
           </h1>
           <p className="subtitle" style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#94a3b8' }}>
-            Live secure coordination channel with field technicians.
+            Conversations with technicians and customers.
           </p>
         </div>
 
@@ -203,7 +224,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
                 <path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
-              Technicians Radio
+              Technicians
             </button>
             <button
               type="button"
@@ -239,11 +260,12 @@ export default function Chats({ defaultTab = 'technicians' }) {
               borderRadius: '6px',
             }}
           >
-            Fleet Active: <strong>{technicians.filter((t) => (t.status || '').toUpperCase() !== 'OFFLINE').length}</strong> online
+            Technicians: <strong>{technicians.length}</strong>
           </div>
         </div>
       </div>
 
+      {inboxError && chatSubpage === 'technicians' && <p role="alert">{inboxError.message}</p>}
       {chatSubpage === 'customers' ? (
         <div style={{ flex: 1, padding: '12px 20px', overflow: 'hidden' }}>
           <CustomerChatSubpage />
@@ -393,11 +415,10 @@ export default function Chats({ defaultTab = 'technicians' }) {
             ) : (
               processedTechnicians.map((t) => {
                 const isSelected = (t.code === activeCode);
-                const status = (t.status || 'AVAILABLE').toUpperCase();
+                const status = (t.status || 'UNKNOWN').toUpperCase();
 
-                const statusColor =
-                  status === 'AVAILABLE' ? '#2ed573' :
-                  status === 'ON_JOB' || status === 'BUSY' ? '#ffa502' : '#94a3b8';
+                const techOnline = isOnline({ userId: t.user_id, email: t.email, code: t.code });
+                const statusColor = techOnline ? '#2ed573' : '#64748b';
 
                 return (
                   <div
@@ -433,7 +454,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                           height: '44px',
                           borderRadius: '50%',
                           objectFit: 'cover',
-                          border: isSelected ? '2px solid #ff7300' : '1.5px solid rgba(255, 255, 255, 0.2)',
+                          ...getRoleAvatarStyle('technician'),
                           display: 'block',
                         }}
                       />
@@ -453,6 +474,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                         }}
                         title={`Status: ${status}`}
                       />
+                      <RoleAvatarBadge role="technician" size={15} />
                     </div>
 
                     {/* Tech details & last message snippet */}
@@ -555,7 +577,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                         width: '11px',
                         height: '11px',
                         borderRadius: '50%',
-                        background: (activeTech.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502',
+                        background: (activeTech.status || 'UNKNOWN').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502',
                         border: '2px solid #051340',
                         boxShadow: '0 0 6px #2ed573',
                       }}
@@ -581,148 +603,23 @@ export default function Chats({ defaultTab = 'technicians' }) {
                         {activeTech.code}
                       </span>
                       <span style={{ fontSize: '11px', color: '#f1c40f', fontWeight: 700 }}>
-                        Rating: {Number(activeTech.rating || 4.8).toFixed(1)}
+                        {activeTech.rating != null && `Rating: ${Number(activeTech.rating).toFixed(1)}`}
                       </span>
                     </div>
 
                     <div style={{ fontSize: '11.5px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                       <span>{activeTech.zone}</span>
                       <span>•</span>
-                      <span style={{ color: (activeTech.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502', fontWeight: 600 }}>
-                        {(activeTech.status || 'AVAILABLE').toUpperCase()}
+                      <span style={{ color: (activeTech.status || 'UNKNOWN').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502', fontWeight: 600 }}>
+                        {(activeTech.status || 'UNKNOWN').toUpperCase()}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* CALL & VIDEO CALL ACTIONS */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {/* Voice Call Button (SVG) */}
-                  <button
-                    type="button"
-                    onClick={() => startCall(currentTechData, 'audio')}
-                    title={`Start Encrypted Voice Call with ${activeTech.name}`}
-                    style={{
-                      background: 'rgba(46, 213, 115, 0.15)',
-                      border: '1px solid #2ed573',
-                      color: '#2ed573',
-                      borderRadius: '8px',
-                      padding: '7px 14px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(46, 213, 115, 0.3)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(46, 213, 115, 0.15)'; }}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                    </svg>
-                    <span>Voice Call</span>
-                  </button>
-
-                  {/* Video Call Button (SVG) */}
-                  <button
-                    type="button"
-                    onClick={() => startCall(currentTechData, 'video')}
-                    title={`Start Encrypted Video Call with ${activeTech.name}`}
-                    style={{
-                      background: 'rgba(56, 189, 248, 0.15)',
-                      border: '1px solid #38bdf8',
-                      color: '#38bdf8',
-                      borderRadius: '8px',
-                      padding: '7px 14px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(56, 189, 248, 0.3)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(56, 189, 248, 0.15)'; }}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="23 7 16 12 23 17 23 7" />
-                      <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-                    </svg>
-                    <span>Video Call</span>
-                  </button>
-
-                  {/* Cipher View Toggle */}
-                  <button
-                    type="button"
-                    onClick={toggleCipherView}
-                    title={showCipherView ? 'Switch to Decrypted View' : 'Inspect Encrypted Ciphertext'}
-                    style={{
-                      background: showCipherView ? 'rgba(46, 213, 115, 0.2)' : 'rgba(5, 19, 64, 0.8)',
-                      border: showCipherView ? '1px solid #2ed573' : '1px solid rgba(255, 255, 255, 0.2)',
-                      color: showCipherView ? '#2ed573' : '#cbd5e1',
-                      borderRadius: '6px',
-                      padding: '7px 10px',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {showCipherView ? 'Plain' : 'Cipher'}
-                  </button>
-
-                  {/* Clear history */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Clear chat history with ${activeTech.name}?`)) {
-                        clearThread(activeCode);
-                      }
-                    }}
-                    title="Reset Session Keys"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#94a3b8',
-                      cursor: 'pointer',
-                      padding: '6px',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                  </button>
-                </div>
               </div>
 
-              {/* 2. E2EE SECURITY STATUS BAR */}
-              <div
-                style={{
-                  background: 'rgba(5, 19, 64, 0.8)',
-                  padding: '6px 18px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
-                  fontSize: '11px',
-                  color: '#94a3b8',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ color: '#2ed573', fontWeight: 600 }}>[E2EE] AES-256-GCM Encrypted Tunnel</span>
-                  <span>•</span>
-                  <span>ECDH-P384 Ephemeral Key</span>
-                </div>
-                <div>
-                  <span style={{ color: '#ff7300', fontWeight: 600 }}>Dispatch Channel:</span>{' '}
-                  <span style={{ color: '#38bdf8' }}>Active Telemetry Sync</span>
-                </div>
-              </div>
-
+              {chat.error && <p role="alert">{chat.error}</p>}
               {/* 3. CONVERSATION MESSAGES SCROLL AREA */}
               <div
                 style={{
@@ -827,7 +724,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                           }}
                         >
                           <span style={{ fontWeight: 600, color: isDispatcher ? '#ff7300' : '#38bdf8' }}>
-                            {isDispatcher ? 'Dispatcher (You)' : activeTech.name}
+                            {msg.senderName || (isDispatcher ? 'Dispatch' : activeTech.name)}
                           </span>
                           <span>•</span>
                           <span>{msg.timestamp}</span>
@@ -854,6 +751,8 @@ export default function Chats({ defaultTab = 'technicians' }) {
                                 <img
                                   src={msg.attachment.url}
                                   alt={msg.attachment.name || 'Attachment'}
+                                  onClick={() => setPreviewDoc({ name: msg.attachment.name || 'Image', url: msg.attachment.url, type: 'image' })}
+                                  title="Click to preview & zoom"
                                   style={{
                                     maxWidth: '100%',
                                     maxHeight: '220px',
@@ -861,6 +760,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                                     display: 'block',
                                     objectFit: 'cover',
                                     border: '1px solid rgba(255, 255, 255, 0.1)',
+                                    cursor: 'pointer',
                                   }}
                                 />
                               )}
@@ -878,11 +778,9 @@ export default function Chats({ defaultTab = 'technicians' }) {
                                 />
                               )}
                               {msg.attachment.type === 'document' && (
-                                <a
-                                  href={msg.attachment.url}
-                                  download={msg.attachment.name}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewDoc({ name: msg.attachment.name, url: msg.attachment.url, type: 'document' })}
                                   style={{
                                     display: 'flex',
                                     alignItems: 'center',
@@ -892,8 +790,8 @@ export default function Chats({ defaultTab = 'technicians' }) {
                                     padding: '8px 12px',
                                     borderRadius: '8px',
                                     color: '#38bdf8',
-                                    textDecoration: 'none',
                                     fontSize: '12px',
+                                    cursor: 'pointer',
                                   }}
                                 >
                                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -902,56 +800,77 @@ export default function Chats({ defaultTab = 'technicians' }) {
                                   </svg>
                                   <span style={{ fontWeight: 600, color: '#fff' }}>{msg.attachment.name}</span>
                                   {msg.attachment.size && <span style={{ fontSize: '10.5px', color: '#94a3b8' }}>({msg.attachment.size})</span>}
-                                </a>
+                                </button>
                               )}
                             </div>
                           )}
 
-                          {showCipherView ? (
-                            <div style={{ fontFamily: 'monospace', fontSize: '11px', color: '#2ed573' }}>
-                              <div style={{ color: '#94a3b8', fontSize: '10px', marginBottom: '2px' }}>
-                                CIPHERTEXT [{msg.cipherSuite || 'AES-256-GCM'}]:
-                              </div>
-                              {msg.ciphertext || 'AES256GCM:ENCRYPTED_STREAM_PAYLOAD'}
+                          {editingMsgId === msg.id ? (
+                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
+                              <input
+                                type="text"
+                                className="ch-input"
+                                value={editingMsgText}
+                                onChange={(e) => setEditingMsgText(e.target.value)}
+                                style={{ fontSize: '12px', padding: '4px 8px', minWidth: '180px' }}
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                className="btn-small primary"
+                                onClick={async () => {
+                                  if (editingMsgText.trim()) {
+                                    await chat.editMessage(msg.id, editingMsgText);
+                                  }
+                                  setEditingMsgId(null);
+                                }}
+                              >
+                                Save
+                              </button>
+                              <button type="button" className="btn-small outline" onClick={() => setEditingMsgId(null)}>
+                                Cancel
+                              </button>
                             </div>
                           ) : (
                             msg.text
                           )}
                         </div>
 
-                        {isDispatcher && (
-                          <div style={{ fontSize: '10px', color: '#2ed573', marginTop: '2px' }}>
-                            ✓✓ Delivered
-                          </div>
-                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
+                          {isDispatcher && (
+                            <span style={{ fontSize: '10px', color: msg.isRead ? '#38bdf8' : '#94a3b8' }}>
+                              {msg.isRead ? `✓✓ Read at ${chatReadTime(msg.readAt)}` : '✓✓ Delivered'}
+                            </span>
+                          )}
+                          {isDispatcher && (
+                            <>
+                              <button
+                                type="button"
+                                title="Edit message"
+                                aria-label="Edit message"
+                                onClick={() => {
+                                  setEditingMsgId(msg.id);
+                                  setEditingMsgText(msg.text || '');
+                                }}
+                                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '11px', padding: 0 }}
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete message"
+                                aria-label="Delete message"
+                                onClick={() => void chat.deleteMessage(msg.id)}
+                                style={{ background: 'transparent', border: 'none', color: '#ff6b81', cursor: 'pointer', fontSize: '11px', padding: 0 }}
+                              >
+                                🗑
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     );
                   })
-                )}
-
-                {/* Technician typing indicator */}
-                {isTyping && (
-                  <div
-                    style={{
-                      alignSelf: 'flex-start',
-                      background: 'rgba(14, 42, 117, 0.65)',
-                      border: '1px solid rgba(56, 189, 248, 0.3)',
-                      borderRadius: '14px',
-                      padding: '7px 14px',
-                      fontSize: '11.5px',
-                      color: '#38bdf8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                    }}
-                  >
-                    <span>{activeTech.name} is typing response...</span>
-                    <span style={{ display: 'inline-flex', gap: '3px' }}>
-                      <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-                      <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-                      <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-                    </span>
-                  </div>
                 )}
 
                 <div ref={messagesEndRef} />
@@ -1009,7 +928,23 @@ export default function Chats({ defaultTab = 'technicians' }) {
                 </div>
               </div>
 
-              {/* 5. INPUT BAR (NO EMOJI BAR) */}
+              <ChatCopilotBanner
+                result={copilot.copilotResult}
+                running={copilot.copilotRunning}
+                onApply={copilot.applyProposal}
+                onRedo={copilot.runSlashCommand}
+                onDismiss={copilot.clearCopilotResult}
+              />
+
+              <ChatAssistStrip
+                threadId={activeThreadId}
+                messages={chat.messages}
+                onApplyDraft={(draft) => setInputText(draft)}
+                onOpenOrder={(act) => window.dispatchEvent(new CustomEvent('cyberhub:ask-copilot', { detail: { prompt: `Create order for ${act.appliance}: ${act.issue}` } }))}
+                onAskCopilot={(prompt) => window.dispatchEvent(new CustomEvent('cyberhub:ask-copilot', { detail: { prompt } }))}
+              />
+
+              {/* 5. INPUT BAR */}
               <div
                 style={{
                   background: '#020921',
@@ -1022,14 +957,19 @@ export default function Chats({ defaultTab = 'technicians' }) {
               >
                 {/* Attach Job Photo / Schematic Upward Dropdown */}
                 <ChatAttachmentMenu
-                  onAttach={(att) => sendMessage(activeCode, '', 'text', att)}
+                  onAttach={chat.send}
+                  onInsertEmoji={(emoji) => setInputText(`${inputText}${emoji}`)}
+                  threadId={activeCode ? (activeTech?.archived ? activeCode : `tech:${activeCode}`) : null}
                 />
 
                 <input
                   ref={inputRef}
                   type="text"
                   className="ch-input"
-                  placeholder={`Type message to ${activeTech.name}... (Press Enter to send)`}
+                  placeholder={copilot.isSuperAdmin
+                    ? `Message ${activeTech.name} or type /command for Copilot...`
+                    : `Type message to ${activeTech.name}... (Press Enter to send)`}
+                  maxLength={8000}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -1047,7 +987,7 @@ export default function Chats({ defaultTab = 'technicians' }) {
                 <button
                   type="button"
                   onClick={handleSend}
-                  disabled={!inputText.trim()}
+                  disabled={!inputText.trim() || chat.sending}
                   style={{
                     background: inputText.trim()
                       ? 'linear-gradient(135deg, #ff7300, #e65c00)'
@@ -1092,16 +1032,17 @@ export default function Chats({ defaultTab = 'technicians' }) {
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
               <div style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
-                CyberHub Encrypted Radio Dispatch
+                Technician messages
               </div>
               <p style={{ maxWidth: '400px', textAlign: 'center', fontSize: '13px', lineHeight: 1.5 }}>
-                Select a field technician from the left pane to open end-to-end encrypted messaging, voice radio calls, or video feeds for real-time field operations.
+                Select a technician to open their conversation.
               </p>
             </div>
           )}
         </div>
       </div>
       )}
+      <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>
   );
 }

@@ -48,6 +48,10 @@ from backend.routers import (
     repairs,
     technician_app,
     chat,
+    membership,
+    ai_flags,
+    ai_chat_assist,
+    ai_reports,
 )
 
 # Attach redaction filter to logging system
@@ -96,6 +100,7 @@ app.add_middleware(
 register_exception_handlers(app)
 
 # Register dashboard modules
+app.include_router(auth.public_router)
 app.include_router(auth.router)
 app.include_router(price_settings.router)
 app.include_router(analytics.router)
@@ -112,8 +117,13 @@ app.include_router(privacy.router)
 app.include_router(payments.router)
 app.include_router(ai_features.router)
 app.include_router(repairs.router)
+app.include_router(repairs.items_router)
 app.include_router(technician_app.router)
 app.include_router(chat.router)
+app.include_router(membership.router)
+app.include_router(ai_flags.router)
+app.include_router(ai_chat_assist.router)
+app.include_router(ai_reports.router)
 
 # The AI Copilot needs langchain + a running Ollama model; skip it if they are not installed.
 try:

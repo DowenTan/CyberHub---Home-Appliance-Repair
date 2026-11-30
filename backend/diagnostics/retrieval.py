@@ -2,15 +2,17 @@
 
 from typing import Any
 
+from backend.ai.rag import SharedRAGService
 from backend.diagnostics.providers.base import LLMProvider
 
 
 class RetrievalEngine:
-    """Orchestrates similarity search and candidate spare parts retrieval."""
+    """Orchestrates similarity search and candidate spare parts retrieval via SharedRAGService."""
 
     def __init__(self, provider: LLMProvider, db_client: Any | None = None):
         self.provider = provider
         self.db = db_client
+        self.rag = SharedRAGService(db_client=db_client, provider=provider)
 
     def retrieve_similar_cases(
         self,
@@ -18,24 +20,15 @@ class RetrievalEngine:
         category: str | None = None,
         limit: int = 3
     ) -> list[dict[str, Any]]:
-        """Embeds summary and queries public.ai_find_similar_cases."""
-        if not summary or not self.db:
+        """Routes case similarity search through SharedRAGService."""
+        if not summary:
             return []
-
-        try:
-            embeddings = self.provider.embed([summary])
-            if not embeddings or not embeddings[0]:
-                return []
-            vector = embeddings[0]
-
-            res = self.db.rpc(
-                "ai_find_similar_cases",
-                {"p_embedding": vector, "p_category": category, "p_limit": limit}
-            ).execute()
-            return res.data or []
-        except Exception:
-            # Graceful degradation if embedding or retrieval fails
-            return []
+        res = self.rag.search(summary, category=category, limit=limit, min_score=0.05)
+        return [
+            {"id": h.source_id, "summary_text": h.snippet, "score": h.score, "source_type": h.source_type}
+            for h in res.hits
+            if h.source_type in ("ai_case_embeddings", "repair_history")
+        ]
 
     def retrieve_manual_chunks(
         self,
@@ -43,18 +36,21 @@ class RetrievalEngine:
         document_id: str | None = None,
         limit: int = 3
     ) -> list[dict[str, Any]]:
-        """Queries public.ai_manual_chunks via keyword / full-text match."""
-        if not query or not self.db:
+        """Routes manual chunk retrieval through SharedRAGService."""
+        if not query:
             return []
-
-        try:
-            query_builder = self.db.table("ai_manual_chunks").select("id, content, chunk_index")
-            if document_id:
-                query_builder = query_builder.eq("document_id", document_id)
-            res = query_builder.limit(limit).execute()
-            return res.data or []
-        except Exception:
-            return []
+        res = self.rag.search(query, limit=limit, min_score=0.05)
+        return [
+            {
+                "id": h.source_id,
+                "content": h.snippet,
+                "document_title": h.title,
+                "page_number": h.page,
+                "score": h.score,
+            }
+            for h in res.hits
+            if h.source_type == "ai_manual_chunks"
+        ]
 
     def get_candidate_parts(
         self,

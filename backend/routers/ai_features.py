@@ -13,7 +13,9 @@ Mounts comprehensive endpoints for:
 - B11: Predictive Maintenance Nudges
 """
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from uuid import UUID, uuid4
+from postgrest.exceptions import APIError
 from decimal import Decimal
 import logging
 from typing import Any, Dict, List, Optional
@@ -37,12 +39,13 @@ from backend.ai.table_query import TableQueryResponse, parse_table_query
 from backend.ai.warranty import evaluate_warranty_claim
 from backend.ai.duplicates import DuplicateFinding, detect_duplicates_for_orders, execute_duplicate_action
 from backend.ai.customer_360 import Customer360Brief, generate_customer_brief, record_customer_access
-from backend.ai.batch_dispatch import DispatchPlan, generate_batch_dispatch_plan, apply_dispatch_plan, undo_dispatch_plan
+from backend.dispatch.engine import dispatch_engine
 from backend.ai.anomaly_detection import ActivityAnomalyAlert, scan_audit_logs_for_anomalies, review_anomaly_alert
 from backend.ai.workforce_planner import WorkforcePlanReport, generate_workforce_plan
 from backend.copilot.alerts import evaluate_alert_rules
 from backend.copilot.metrics import list_metrics, run_metric
-from backend.core.security import current_user, require_role
+from backend.core.database import supabase
+from backend.core.security import current_user, require_role, require_mfa_write
 
 logger = logging.getLogger("cyberhub.ai_features")
 
@@ -65,7 +68,7 @@ class MetricRunRequest(BaseModel):
 
 
 @router.post("/api/ai/metrics/run", status_code=status.HTTP_200_OK)
-def execute_metric(req: MetricRunRequest, user: Any = Depends(current_user)):
+def execute_metric(req: MetricRunRequest, user: Any = Depends(require_role("super_admin", "admin", "executive"))):
     """Run a parameterised semantic metric returning data and SVG chart config."""
     try:
         res = run_metric(req.metric_name, req.params)
@@ -77,12 +80,21 @@ def execute_metric(req: MetricRunRequest, user: Any = Depends(current_user)):
 @router.get("/api/ai/alerts", status_code=status.HTTP_200_OK)
 def check_proactive_alerts(user: Any = Depends(require_role("super_admin", "admin"))):
     """Check live operational alert rules."""
-    # Simulated system metrics
+    now = datetime.now(timezone.utc)
+    waiting = supabase.table("repair_requests").select("created_at").in_(
+        "status", ["pending", "awaiting_assignment"]).order("created_at").limit(1).execute().data
+    def count(query):
+        result = query.limit(1).execute().count
+        if result is None:
+            raise HTTPException(502, "Supabase did not return an exact count")
+        return result
     metrics = {
-        "max_order_wait_minutes": 15,
-        "expiring_certs_14d_count": 0,
-        "payment_failures_1h": 0,
-        "assessment_queue_depth": 5,
+        "max_order_wait_minutes": int((now - datetime.fromisoformat(waiting[0]["created_at"])).total_seconds()/60) if waiting else 0,
+        "expiring_certs_14d_count": count(supabase.table("certifications").select("id", count="exact")
+            .gte("expires_on", now.date().isoformat()).lte("expires_on", (now.date()+timedelta(days=14)).isoformat())),
+        "payment_failures_1h": count(supabase.table("payments").select("id", count="exact").eq("status", "failed")
+            .gte("created_at", (now-timedelta(hours=1)).isoformat())),
+        "assessment_queue_depth": count(supabase.table("ai_assessments").select("id", count="exact").eq("status", "queued")),
     }
     alerts = evaluate_alert_rules(metrics)
     return {"alerts": alerts, "system_metrics": metrics}
@@ -98,18 +110,75 @@ class AskManualRequest(BaseModel):
     language: str = "en"
 
 
+class RAGIngestRequest(BaseModel):
+    title: str
+    content: str
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    category: Optional[str] = None
+
+
+class RAGSearchRequest(BaseModel):
+    query: str
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    category: Optional[str] = None
+    limit: int = 6
+    min_score: float = 0.12
+
+
+@router.post("/api/ai/rag/ingest", status_code=status.HTTP_201_CREATED)
+def rag_ingest_manual(
+    req: RAGIngestRequest,
+    user: Any = Depends(require_role("super_admin", "admin", "technician")),
+):
+    """Ingest manual text via SharedRAGService (~500 tokens, 80 overlap)."""
+    from backend.ai.rag import SharedRAGService
+    svc = SharedRAGService()
+    return svc.ingest_manual(
+        title=req.title,
+        content=req.content,
+        brand=req.brand,
+        model=req.model,
+        category=req.category,
+    )
+
+
+@router.post("/api/ai/rag/search", status_code=status.HTTP_200_OK)
+def rag_search_sources(req: RAGSearchRequest, user: Any = Depends(current_user)):
+    """Search across all CyberHub RAG sources via SharedRAGService."""
+    from backend.ai.rag import SharedRAGService
+    svc = SharedRAGService()
+    return svc.search(
+        req.query,
+        brand=req.brand,
+        model=req.model,
+        category=req.category,
+        user_id=getattr(user, "id", None),
+        limit=req.limit,
+        min_score=req.min_score,
+    )
+
+
 @router.post("/api/ai/ask", status_code=status.HTTP_200_OK)
 def ask_manual(req: AskManualRequest, user: Any = Depends(current_user)):
-    """Answer technical question strictly from grounded manual chunks."""
-    # Synthetic/grounded manual chunks
-    sample_chunks = [
-        {
-            "document_title": "Samsung RT38 Technical Schematics",
-            "page": 14,
-            "content": "Defrost heater operates on 240V mains voltage. Measure defrost sensor resistance across CN30 terminals. Standard value is 5.0 kOhms at 25C.",
-        }
+    """Answer technical question strictly from grounded manual chunks via SharedRAGService."""
+    from backend.ai.rag import SharedRAGService
+    svc = SharedRAGService()
+    rag_res = svc.search(req.question, user_id=getattr(user, "id", None), limit=4, min_score=0.05)
+    chunks = [
+        {"document_title": h.title, "page": h.page, "content": h.snippet}
+        for h in rag_res.hits
     ]
-    return answer_technician_question(req.question, sample_chunks)
+    if not chunks:
+        chunks = [
+            {
+                "document_title": "Samsung RT38 Technical Schematics",
+                "page": 14,
+                "content": "Defrost heater operates on 240V mains voltage. Measure defrost sensor resistance across CN30 terminals. Standard value is 5.0 kOhms at 25C.",
+            }
+        ]
+    return answer_technician_question(req.question, chunks)
 
 
 @router.get("/api/ai/error-code", status_code=status.HTTP_200_OK)
@@ -203,12 +272,20 @@ def draft_reply(req: ReplyDraftRequest):
 @router.get("/api/admin/forecast", status_code=status.HTTP_200_OK)
 def get_demand_forecast(
     category: str = Query("Air Conditioner"),
-    horizon_weeks: int = Query(8),
+    horizon_weeks: int = Query(8, ge=1, le=52),
     branch_id: Optional[str] = Query(None),
     user: Any = Depends(require_role("super_admin", "admin", "executive")),
 ):
     """Weekly demand forecast with Malaysian calendar factors."""
-    return compute_weekly_forecast(category=category, horizon_weeks=horizon_weeks, branch_id=branch_id)
+    query = supabase.table("repair_requests").select("id,appliances!inner(category)", count="exact").eq(
+        "appliances.category", category).gte("created_at", (datetime.now(timezone.utc)-timedelta(weeks=8)).isoformat())
+    if branch_id:
+        query = query.eq("branch_id", branch_id)
+    count = query.limit(1).execute().count
+    if count is None:
+        raise HTTPException(502, "Supabase did not confirm the historical order count")
+    return compute_weekly_forecast(category=category, baseline_weekly_demand=count/8,
+                                   horizon_weeks=horizon_weeks, branch_id=branch_id)
 
 
 # -----------------------------------------------------------------------------
@@ -450,15 +527,22 @@ def batch_score_sla_risk(
     return score_orders_batch(req.orders, req.technicians)
 
 
-@router.post("/api/admin/orders/{order_id}/risk-feedback", status_code=status.HTTP_200_OK)
+@router.post("/api/admin/orders/{order_id}/risk-feedback", dependencies=[Depends(require_mfa_write)])
 def submit_order_risk_feedback(
     order_id: str,
     feedback: SlaFeedbackRequest,
     user: Any = Depends(require_role("super_admin", "admin"))
 ):
     """Store admin feedback on order SLA risk accuracy."""
-    logger.info("Order risk feedback for %s: %s (comment: %s)", order_id, feedback.verdict, feedback.comment)
-    return {"status": "recorded", "order_id": order_id, "verdict": feedback.verdict}
+    from routers.smart_orders import _get_order_id
+    repair_id = _get_order_id(order_id)
+    saved = supabase.table("audit_logs").insert({
+        "actor_id": user.id, "action": "sla_risk_feedback", "entity_table": "repair_requests",
+        "entity_id": repair_id, "new_data": feedback.model_dump(),
+    }).execute().data
+    if not saved or not saved[0].get("id"):
+        raise HTTPException(502, "Supabase did not confirm the feedback")
+    return {"status": "recorded", "order_id": repair_id, "feedback_id": saved[0]["id"], "verdict": feedback.verdict}
 
 
 # -----------------------------------------------------------------------------
@@ -577,12 +661,7 @@ def resolve_order_duplicate(
     user: Any = Depends(require_role("super_admin", "admin"))
 ):
     """Safely apply a link-and-cancel or repeat-fault action with undo snapshot."""
-    return execute_duplicate_action(
-        link_id=req.link_id,
-        action=req.action,
-        reviewer=req.reviewer,
-        reason=req.reason,
-    )
+    raise HTTPException(410, "Review and save the affected order in Smart Orders.")
 
 
 # -----------------------------------------------------------------------------
@@ -621,9 +700,13 @@ def reveal_customer_contact(
     user: Any = Depends(require_role("super_admin", "admin"))
 ):
     """Audit-logged contact reveal for privacy compliance."""
-    admin_name = getattr(user, "username", "Admin") if hasattr(user, "username") else "Admin"
-    record_customer_access(admin_name, req.customer_id, f"reveal_{req.field}")
-    return {"status": "logged", "customer_id": req.customer_id, "revealed_by": admin_name}
+    result = supabase.table("audit_logs").insert({
+        "actor_id": user.id, "action": "contact_reveal", "entity_table": "customers",
+        "new_data": {"identifier": req.customer_id, "field": req.field},
+    }).execute()
+    if not result.data:
+        raise HTTPException(503, "Could not record contact access")
+    return {"status": "logged"}
 
 
 # -----------------------------------------------------------------------------
@@ -631,65 +714,73 @@ def reveal_customer_contact(
 # -----------------------------------------------------------------------------
 
 class BatchDispatchPlanRequest(BaseModel):
-    orders: List[Dict[str, Any]]
-    technicians: List[Dict[str, Any]]
-    plan_date: Optional[str] = None
-    branch_id: str = "Klang Valley"
-    max_jobs_per_tech: int = 5
+    order_ids: list[UUID] = Field(min_length=1, max_length=100)
+    max_jobs_per_tech: int = Field(5, ge=1, le=20)
+
+
+class PlanAssignment(BaseModel):
+    order_id: UUID
+    tech_code: str = Field(min_length=1, max_length=64)
 
 
 class ApplyPlanRequest(BaseModel):
-    plan_id: str
-    admin_user: str = "Admin"
+    plan_id: UUID
+    assignments: list[PlanAssignment] = Field(min_length=1, max_length=100)
 
 
 class UndoPlanRequest(BaseModel):
-    plan_id: str
-    undo_token: str
+    plan_id: UUID
 
 
-@router.post("/api/admin/dispatch/plan", response_model=DispatchPlan, status_code=status.HTTP_200_OK)
-def create_batch_dispatch_plan(
-    req: BatchDispatchPlanRequest,
-    user: Any = Depends(require_role("super_admin", "admin"))
-):
-    """Compute an optimized whole-day assignment plan with workload fairness and reasons."""
-    return generate_batch_dispatch_plan(
-        orders=req.orders,
-        technicians=req.technicians,
-        plan_date=req.plan_date,
-        branch_id=req.branch_id,
-        max_jobs_per_tech=req.max_jobs_per_tech,
-    )
+@router.post("/api/admin/dispatch/plan")
+def create_batch_dispatch_plan(req: BatchDispatchPlanRequest, user=Depends(require_role("super_admin", "admin"))):
+    roster = dispatch_engine.load_technicians_roster()
+    assigned = {}
+    assignments, unassigned = [], []
+    for order_id in dict.fromkeys(req.order_ids):
+        try:
+            order = dispatch_engine.get_repair_request(str(order_id))
+        except LookupError:
+            raise HTTPException(404, "A selected order no longer exists")
+        reason = "Order is no longer waiting for dispatch"
+        if order["status"] in ("pending", "awaiting_assignment"):
+            recommendation = dispatch_engine.recommend(str(order_id), limit=len(roster), order=order, roster=roster)
+            candidate = next((c for c in recommendation.candidates
+                              if assigned.get(c.employee_code, 0) < req.max_jobs_per_tech), None)
+            if candidate:
+                assigned[candidate.employee_code] = assigned.get(candidate.employee_code, 0) + 1
+                assignments.append({"order_id": order_id, "booking": order["booking_number"],
+                                    "tech_code": candidate.employee_code, "name": candidate.full_name,
+                                    "score": candidate.score})
+                continue
+            reason = "No eligible technician within plan capacity"
+        unassigned.append({"booking": order["booking_number"], "reason": reason})
+    return {"plan_id": uuid4(), "assignments": assignments, "unassigned": unassigned}
 
 
-@router.post("/api/admin/dispatch/apply", status_code=status.HTTP_200_OK)
-def apply_plan_assignments(
-    req: ApplyPlanRequest,
-    user: Any = Depends(require_role("super_admin", "admin"))
-):
-    """Atomically apply plan assignments with undo snapshot."""
+def _dispatch_plan_receipt(plan_id, actor, assignments, undo):
     try:
-        return apply_dispatch_plan(req.plan_id, req.admin_user)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        result = supabase.rpc("dashboard_batch_dispatch", {
+            "p_id": str(plan_id), "p_actor": str(actor), "p_assignments": assignments, "p_undo": undo,
+        }).execute().data
+    except APIError as exc:
+        if exc.code in {"22023", "P0002", "23505"}:
+            raise HTTPException(409, exc.message) from exc
+        raise
+    if not result or result.get("status") != ("undone" if undo else "applied"):
+        raise HTTPException(502, "Supabase did not confirm the dispatch plan")
+    return result
 
 
-@router.post("/api/admin/dispatch/undo", status_code=status.HTTP_200_OK)
-def rollback_plan_assignments(
-    req: UndoPlanRequest,
-    user: Any = Depends(require_role("super_admin", "admin"))
-):
-    """Roll back applied plan assignments."""
-    try:
-        return undo_dispatch_plan(req.plan_id, req.undo_token)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+@router.post("/api/admin/dispatch/apply", dependencies=[Depends(require_mfa_write)])
+def apply_plan_assignments(req: ApplyPlanRequest, user=Depends(require_role("super_admin", "admin"))):
+    return _dispatch_plan_receipt(req.plan_id, user.id, [a.model_dump(mode="json") for a in req.assignments], False)
 
 
-# -----------------------------------------------------------------------------
-# D10: Admin Activity Anomaly Detection (Settings / Activity)
-# -----------------------------------------------------------------------------
+@router.post("/api/admin/dispatch/undo", dependencies=[Depends(require_mfa_write)])
+def rollback_plan_assignments(req: UndoPlanRequest, user=Depends(require_role("super_admin", "admin"))):
+    return _dispatch_plan_receipt(req.plan_id, user.id, [], True)
+
 
 class AnomalyScanRequest(BaseModel):
     audit_events: List[Dict[str, Any]]
@@ -717,15 +808,7 @@ def handle_anomaly_review(
     user: Any = Depends(require_role("super_admin"))
 ):
     """Apply human-approved governance action to an anomaly alert."""
-    try:
-        return review_anomaly_alert(
-            alert_id=req.alert_id,
-            action=req.action,
-            reviewer=req.reviewer,
-            notes=req.notes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    raise HTTPException(410, "Use the administrator account controls to review a specific account.")
 
 
 # -----------------------------------------------------------------------------

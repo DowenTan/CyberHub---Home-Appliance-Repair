@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useChatStore } from '../store/useChatStore.js';
 import { useDashboardStore } from '../store/useDashboardStore.js';
 import { apiFetch } from '../lib/api.js';
+import A2UIRenderer from './A2UIRenderer.jsx';
 import './admin-copilot.css';
 
 const API = '/api/admin/copilot';
@@ -11,7 +12,7 @@ const QUICK_COMMANDS = [
   'Check DB',
   'Show pending orders',
   'Available technicians',
-  'Update PRT-045 markup to 55%',
+  'Add technician',
   'Undo',
 ];
 
@@ -32,6 +33,7 @@ const STATUS_TEXT = {
 
 const AdminCopilot = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { isOpen, toggleChat, messages, addMessage, clearHistory, deleteMessageTurn } = useChatStore();
   const fetchSupabaseData = useDashboardStore((state) => state.fetchSupabaseData);
 
@@ -265,6 +267,17 @@ const AdminCopilot = () => {
   const upsert = (card, extra = {}) =>
     setProposals((prev) => ({ ...prev, [card.id]: { ...prev[card.id], ...card, conflicts: undefined, ...extra } }));
 
+  useEffect(() => {
+    const onAskCopilot = (event) => {
+      const prompt = event?.detail?.prompt;
+      if (!prompt) return;
+      setIsOpen(true);
+      setInput(prompt);
+    };
+    window.addEventListener('cyberhub:ask-copilot', onAskCopilot);
+    return () => window.removeEventListener('cyberhub:ask-copilot', onAskCopilot);
+  }, []);
+
   // Load backend status + change history (history survives page reloads because it lives in Supabase)
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -301,7 +314,7 @@ const AdminCopilot = () => {
 
   const runSelfTest = async () => {
     setIsSelfTesting(true);
-    say('Running Copilot database self-test pipeline…');
+    say('Checking the live database and edit policies…');
     try {
       const res = await apiFetch(`${API}/selftest`, { method: 'POST' });
       const statusIcon = res.ok ? '✓ PASS' : '❌ FAIL';
@@ -321,23 +334,17 @@ const AdminCopilot = () => {
     if (!prop || prop.status !== 'pending') return;
     try {
       const card = await apiFetch(`${API}/changes/${id}/apply`, { method: 'POST' });
-      let verifiedText = null;
-      let verificationFailed = false;
+      let check;
       try {
-        const check = await apiFetch(`${API}/changes/${id}/verify`);
-        if (check && check.verified) {
-          verifiedText = check.detail;
-        } else if (check && !check.verified) {
-          verificationFailed = true;
-        }
-      } catch {
-        /* ignore */
+        check = await apiFetch(`${API}/changes/${id}/verify`);
+      } catch (error) {
+        check = { verified: false, detail: error.message };
       }
-      upsert(card, { verifiedText, verificationFailed, errorMsg: null });
+      upsert(card, { verifiedText: check?.verified ? check.detail : null, verificationFailed: !check?.verified, errorMsg: null });
       await refreshApp();
-      say(`✓ **Saved to Supabase:** ${prop.summary}.\nPress "Undo Change" on the card if you want to revert it.`, {
-        triggers: [`COMMITTED: ${prop.actionType}`],
-      });
+      say(check?.verified
+        ? `Verified in Supabase: ${prop.summary}.`
+        : `The change was marked applied. Verification failed: ${check?.detail || 'No verification response.'}`);
     } catch (err) {
       const serverMsg = err.message || 'Unknown database error';
       upsert(prop, { errorMsg: serverMsg });
@@ -403,16 +410,21 @@ const AdminCopilot = () => {
         await refreshApp();
       }
       say(data.reply, {
+        prompt: text,
         dbReport: data.db_report || undefined,
         table: data.table || undefined,
+        technicianAction: data.technician_action,
         proposalIds: (data.proposals || []).map((p) => p.id),
+        a2ui: Array.isArray(data.a2ui) ? data.a2ui : [],
+        ui: data.ui || null,
         triggers: data.ui_triggers || [],
       });
     } catch (err) {
       say(
         err.status
           ? `❌ ${err.message}`
-          : '❌ I cannot reach the backend. Start it with:  cd backend  then  uvicorn main:app --reload --port 8000'
+          : `❌ Cannot reach the backend (${err.message || 'Network error'}). Ensure FastAPI is running on port 8000.`,
+        { prompt: text }
       );
     } finally {
       setIsLoading(false);
@@ -508,7 +520,7 @@ const AdminCopilot = () => {
       {prop.status === 'applied' && (
         <div className="ch-proposal-status-bar" style={{ display: 'block' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="ch-status-label approved">✓ Approved & Committed</span>
+            <span className="ch-status-label approved">✓ Applied</span>
             <button type="button" className="ch-btn-undo" onClick={() => handleUndo(prop.id)} title="Revert to the previous values">
               ↩ Undo Change
             </button>
@@ -520,7 +532,7 @@ const AdminCopilot = () => {
           )}
           {prop.verificationFailed && (
             <div style={{ color: '#ff4757', fontSize: 11, marginTop: 4, fontWeight: 500 }}>
-              ⚠ Saved but not visible: check the data refresh
+              ⚠ Live verification failed. Review the current database record.
             </div>
           )}
         </div>
@@ -620,7 +632,9 @@ const AdminCopilot = () => {
               <div>
                 <h4>CyberHub AI Copilot</h4>
                 <span className="ch-context-route">
-                  {status === 'offline' ? (
+                  {!status ? (
+                    <span>Checking connection…</span>
+                  ) : status === 'offline' ? (
                     <span style={{ color: '#ff4757' }}>● Backend unreachable</span>
                   ) : (
                     <>
@@ -651,7 +665,7 @@ const AdminCopilot = () => {
               >
                 Reset Size
               </button>
-              <button className="ch-mini-btn" onClick={runSelfTest} disabled={isSelfTesting} title="Run end-to-end database self-test">
+              <button className="ch-mini-btn" onClick={runSelfTest} disabled={isSelfTesting} title="Check live database reads and edit policies">
                 {isSelfTesting ? 'Testing…' : 'Self-test'}
               </button>
               <button className="ch-mini-btn" onClick={() => setShowHistory((v) => !v)} title="Every change the copilot made, with undo">
@@ -714,6 +728,15 @@ const AdminCopilot = () => {
                     <div className="ch-bubble">
                       <p><Rich text={msg.content} /></p>
 
+                      {msg.technicianAction && (
+                        <button type="button" className="ch-btn-approve" onClick={() => {
+                          navigate('/technicians', { state: { technicianAction: msg.technicianAction } });
+                          toggleChat();
+                        }}>
+                          {({ create: 'Review new technician', edit: 'Review technician edit', delete: 'Review technician removal' })[msg.technicianAction.action]}
+                        </button>
+                      )}
+
                       {msg.dbReport && (
                         <div className="ch-db-report-card">
                           <div style={{ color: '#2ed573', fontWeight: '700', marginBottom: '4px' }}>⚡ {msg.dbReport.title}</div>
@@ -755,6 +778,85 @@ const AdminCopilot = () => {
 
                       {ids.map((id) => (proposals[id] ? renderCard(proposals[id]) : null))}
 
+                      {msg.ui && (
+                        <A2UIRenderer
+                          ui={msg.ui}
+                          onAction={(act) => {
+                            const intent = act?.intent;
+                            const payload = act?.payload || {};
+                            if (intent === 'open_technician_form') {
+                              navigate('/technicians', { state: { technicianAction: payload } });
+                            } else if (intent === 'open_order') {
+                              navigate('/smart-orders');
+                            } else if (intent === 'approve_change' && payload.changeId) {
+                              void handleApprove(payload.changeId);
+                            } else if (intent === 'undo_change' && payload.changeId) {
+                              void handleUndo(payload.changeId);
+                            } else if (intent === 'run_report' && payload.prompt) {
+                              void sendCommand(payload.prompt);
+                            } else if (intent === 'send_reply_draft' && payload.text) {
+                              setInput(payload.text);
+                            }
+                          }}
+                        />
+                      )}
+
+                      {Array.isArray(msg.a2ui) && msg.a2ui.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+                          {msg.a2ui.map((block, bIdx) => {
+                            if (block.type === 'metric_grid' && Array.isArray(block.items)) {
+                              return (
+                                <div key={bIdx} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '6px' }}>
+                                  {block.items.map((item, iIdx) => (
+                                    <div key={iIdx} style={{ background: 'rgba(2, 9, 33, 0.8)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px', padding: '6px 8px' }}>
+                                      <div style={{ fontSize: '9.5px', color: '#94a3b8' }}>{item.label}</div>
+                                      <div style={{ fontSize: '12.5px', fontWeight: 700, color: item.tone === 'orange' ? '#ff7300' : '#38bdf8' }}>{item.value}</div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            }
+                            if (block.type === 'badge_row' && Array.isArray(block.items)) {
+                              return (
+                                <div key={bIdx} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                  {block.items.map((b, iIdx) => (
+                                    <span key={iIdx} style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '10px', background: b.tone === 'green' ? 'rgba(46,213,115,0.16)' : 'rgba(56,189,248,0.16)', border: `1px solid ${b.tone === 'green' ? '#2ed573' : '#38bdf8'}`, color: b.tone === 'green' ? '#2ed573' : '#38bdf8', fontWeight: 600 }}>
+                                      {b.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            }
+                            if (block.type === 'action_buttons' && Array.isArray(block.buttons)) {
+                              return (
+                                <div key={bIdx} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                  {block.buttons.map((btn, iIdx) => (
+                                    <button
+                                      key={iIdx}
+                                      type="button"
+                                      disabled={isLoading}
+                                      onClick={() => {
+                                        if (btn.navigate) {
+                                          navigate(btn.navigate);
+                                          toggleChat();
+                                        } else if (btn.command) {
+                                          void sendCommand(btn.command);
+                                        }
+                                      }}
+                                      className="btn-small outline"
+                                      style={{ fontSize: '10.5px', padding: '3px 9px', borderColor: 'rgba(255,115,0,0.45)', color: '#ff7300' }}
+                                    >
+                                      {btn.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            }
+                            return null;
+                          })}
+                        </div>
+                      )}
+
                       {msg.triggers && msg.triggers.length > 0 && (
                         <div className="ch-badge-list">
                           {msg.triggers.map((trig, i) => (
@@ -763,9 +865,27 @@ const AdminCopilot = () => {
                         </div>
                       )}
 
-                      <span className="ch-time">
-                        {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
-                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                        <span className="ch-time">
+                          {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
+                        </span>
+                        {msg.role === 'assistant' && (() => {
+                          const redoPrompt = msg.prompt || (index > 0 && messages[index - 1]?.role === 'user' ? messages[index - 1].content : '');
+                          return redoPrompt ? (
+                            <button
+                              type="button"
+                              className="btn-small outline"
+                              disabled={isLoading}
+                              onClick={() => void sendCommand(redoPrompt)}
+                              title="Redo this Copilot task"
+                              aria-label="Redo this Copilot task"
+                              style={{ fontSize: '10px', padding: '1px 7px' }}
+                            >
+                              ↻ Redo
+                            </button>
+                          ) : null;
+                        })()}
+                      </div>
                     </div>
                   </div>
                 );

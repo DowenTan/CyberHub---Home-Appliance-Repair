@@ -4,341 +4,243 @@ Serves the mobile & web application (Clients & Technicians) and connects
 repair orders directly to the Superadmin Dashboard.
 """
 
-import base64
-import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+import io
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID, uuid4
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from PIL import Image
+from postgrest import SyncPostgrestClient
 from pydantic import BaseModel, Field
 
-from core.database import supabase
-from core.security import get_current_user, AuthenticatedUser
+from core.database import KEY, URL, supabase
+from core.mobile_workflow import active_mobile_user, active_technician, apply_action, execute, first
+from core.security import AuthenticatedUser
 
 router = APIRouter(prefix="/repairs", tags=["Repairs Service"])
+items_router = APIRouter(tags=["Mobile records"])
 
 
-# 1x1 transparent JPEG placeholder for fallback technician photo
-FALLBACK_JPEG_BYTES = base64.b64decode(
-    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
-)
+@items_router.delete("/notifications/{item_id}")
+def delete_notification(item_id: UUID, user: AuthenticatedUser = Depends(active_mobile_user)):
+    row = first(supabase.table("notifications").delete().eq("id", str(item_id)).eq("user_id", user.id))
+    return {"id": row["id"], "unread": row["read_at"] is None}
+
+
+@items_router.delete("/appliances/{item_id}")
+def delete_appliance(item_id: UUID, user: AuthenticatedUser = Depends(active_mobile_user)):
+    # Foreign keys restrict deletion when repair, warranty, or document records reference it.
+    row = first(supabase.table("appliances").delete().eq("id", str(item_id)).eq("owner_id", user.id))
+    return {"id": row["id"], "unread": False}
+
+
+ADDRESS_FIELDS = "recipient_name,phone,address_line_1,address_line_2,city,state,postcode,country"
+REPAIR_FIELDS = "id,booking_number,customer_id,issue_title,issue_description,status,created_at,scheduled_start_at,scheduled_end_at,cancelled_at,cancellation_reason"
+CANCELLABLE = {"pending", "awaiting_assignment", "offered", "scheduled"}
 
 
 class RepairSubmission(BaseModel):
-    request_id: str
-    appliance_id: Optional[str] = None
-    address_id: Optional[str] = None
-    title: str
-    description: str
-    contact_name: str
-    contact_phone: str
+    request_id: UUID
+    appliance_id: UUID
+    address_id: UUID
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=5000)
+    contact_name: str = Field(min_length=1, max_length=120)
+    contact_phone: str = Field(min_length=7, max_length=20)
 
 
 class CancelRepairRequest(BaseModel):
-    reason: str
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class QuotationSubmission(BaseModel):
-    request_id: str
-    assignment_id: Optional[str] = None
-    description: str
-    total_myr: str
-    checking_finished: bool = True
+    request_id: UUID
+    assignment_id: UUID
+    description: str = Field(min_length=10, max_length=2000)
+    total_myr: Decimal = Field(gt=0, le=1000000, decimal_places=2)
+    checking_finished: Literal[True]
 
 
 class QuotationDecision(BaseModel):
-    action: str  # "accept" | "reject"
-    reason: Optional[str] = ""
+    action: Literal["accept", "reject"]
+    reason: str = Field(default="", max_length=500)
 
 
-# In-memory store for fallback offline / development sessions
-_MEM_REPAIRS: Dict[str, Dict[str, Any]] = {}
-_MEM_QUOTES: Dict[str, Dict[str, Any]] = {}
+def owned_repair(repair_id, user, fields=REPAIR_FIELDS):
+    return first(supabase.table("repair_requests").select(fields)
+                 .eq("id", str(repair_id)).eq("customer_id", user.id).limit(1))
+
+
+def current_assignment(repair_id, technician_id=None):
+    query = supabase.table("job_assignments").select("id,technician_id,assignment_status").eq("repair_request_id", str(repair_id))
+    if technician_id is not None:
+        query = query.eq("technician_id", technician_id)
+    return first(query.in_("assignment_status", ["offered", "accepted"]).order("created_at", desc=True).limit(1), required=False)
+
+
+def invoice_summary(repair_id, user):
+    invoice = first(supabase.table("invoices").select("id,invoice_number,total_amount,currency,status")
+                    .eq("repair_request_id", str(repair_id)).eq("customer_id", user.id)
+                    .in_("status", ["issued", "payment_pending", "paid", "refunded"])
+                    .order("created_at", desc=True).limit(1), required=False)
+    if not invoice:
+        return {"state": "unavailable", "amount": None, "currency": None, "invoice_reference": None, "available": False}
+    state = {"paid": "successful", "refunded": "refunded"}.get(invoice["status"], "pending")
+    if state == "pending":
+        payment = first(supabase.table("payments").select("status,webhook_verified").eq("invoice_id", invoice["id"])
+                        .eq("customer_id", user.id).order("created_at", desc=True).limit(1), required=False)
+        if payment:
+            state = payment["status"]
+            if state in ("successful", "refunded") and not payment["webhook_verified"]:
+                state = "verification_pending"
+    return {"state": state, "amount": str(invoice["total_amount"]), "currency": invoice["currency"],
+            "invoice_reference": invoice["invoice_number"], "available": True}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def submit_repair(
     payload: RepairSubmission,
-    user: AuthenticatedUser = Depends(get_current_user),
+    authorization: str = Header(default=""),
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Submits a new repair request from the mobile/client app."""
-    booking_number = f"CH-{str(uuid.uuid4())[:6].upper()}"
-    now_iso = datetime.now(timezone.utc).isoformat()
-
-    db_row = {
-        "id": payload.request_id,
-        "booking_number": booking_number,
-        "customer_id": user.id,
-        "appliance_id": payload.appliance_id if payload.appliance_id else None,
-        "address_id": payload.address_id if payload.address_id else None,
-        "issue_title": payload.title,
-        "issue_description": payload.description,
-        "status": "pending",
-        "created_at": now_iso,
-    }
-
-    try:
-        res = supabase.table("repair_requests").insert(db_row).execute()
-        if res.data and len(res.data) > 0:
-            return {"id": payload.request_id, "booking_number": booking_number}
-    except Exception:
-        pass
-
-    # In-memory store fallback
-    _MEM_REPAIRS[payload.request_id] = db_row
-    return {"id": payload.request_id, "booking_number": booking_number}
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "A signed-in mobile session is required.")
+    # Keep the caller's RLS and auth.uid() for the entire address snapshot transaction.
+    with SyncPostgrestClient(f"{URL}/rest/v1", headers={"apikey": KEY, "Authorization": authorization}, timeout=12) as db:
+        result = execute(db.rpc("submit_mobile_repair_from_address", {
+            "p_request_id": str(payload.request_id), "p_appliance_id": str(payload.appliance_id),
+            "p_address_id": str(payload.address_id), "p_title": payload.title, "p_description": payload.description,
+            "p_contact_name": payload.contact_name, "p_contact_phone": payload.contact_phone,
+        }))
+    if result != str(payload.request_id):
+        raise HTTPException(503, "Submission could not be confirmed.")
+    return owned_repair(payload.request_id, user, "id,booking_number")
 
 
 @router.get("/{repair_id}")
 def get_repair_details(
-    repair_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    repair_id: UUID,
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Fetches comprehensive repair details for client / technician."""
-    row = None
-    try:
-        res = supabase.table("repair_requests").select(
-            "id, booking_number, issue_title, issue_description, status, created_at, scheduled_start_at, cancelled_at, cancellation_reason, "
-            "appliances(brand, category, model), addresses(recipient_name, phone, address_line_1, address_line_2, city, state, postcode, country)"
-        ).eq("id", repair_id).maybe_single().execute()
-        if res.data:
-            row = res.data[0] if isinstance(res.data, list) else res.data
-    except Exception:
-        pass
-
-    if not row:
-        row = _MEM_REPAIRS.get(repair_id)
-
-    if not row:
-        # Grounded default for seeded orders
-        row = {
-            "id": repair_id,
-            "booking_number": f"ORD-{repair_id[:6].upper()}" if not repair_id.startswith("ORD-") else repair_id,
-            "issue_title": "Appliance cooling & diagnostic inspection",
-            "issue_description": "Compressor failing to initiate cooling cycle; temperature threshold exceeded.",
-            "status": "scheduled",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "scheduled_start_at": datetime.now(timezone.utc).isoformat(),
-            "appliances": {"brand": "Samsung", "category": "Refrigerator", "model": "RT38K5562SL"},
-            "addresses": {
-                "recipient_name": "Tan Kia Yu",
-                "phone": "+6012-3849102",
-                "address_line_1": "12 Jalan Kiara 3",
-                "address_line_2": "Mont Kiara",
-                "city": "Kuala Lumpur",
-                "state": "Kuala Lumpur",
-                "postcode": "50480",
-                "country": "Malaysia",
-            },
-        }
-
-    app_data = row.get("appliances") or {"brand": "Home", "category": "Appliance", "model": None}
-    addr_data = row.get("addresses") or {
-        "recipient_name": "Valued Customer",
-        "phone": "+60 12-345 6789",
-        "address_line_1": "Klang Valley",
-        "address_line_2": None,
-        "city": "Kuala Lumpur",
-        "state": "Kuala Lumpur",
-        "postcode": "50000",
-        "country": "Malaysia",
-    }
-
-    status_val = row.get("status", "pending")
-    assignment_state = "accepted" if status_val in ("scheduled", "in_progress", "completed") else "offered"
-
+    fields = f"{REPAIR_FIELDS},appliances(brand,category,model),addresses({ADDRESS_FIELDS})"
+    row = owned_repair(repair_id, user, fields)
+    appliance = row.pop("appliances", None)
+    address = row.pop("addresses", None)
+    row.pop("customer_id", None)
+    assignment = current_assignment(repair_id)
+    scheduled = row.get("scheduled_start_at")
+    eligible = row["status"] in CANCELLABLE and (not scheduled or datetime.fromisoformat(
+        scheduled.replace("Z", "+00:00")) > datetime.now(timezone.utc) + timedelta(hours=2))
     return {
-        "repair": {
-            "id": row.get("id"),
-            "booking_number": row.get("booking_number") or f"ORD-{repair_id[:4].upper()}",
-            "issue_title": row.get("issue_title") or "Appliance Service",
-            "issue_description": row.get("issue_description") or "Diagnostics & Inspection",
-            "status": status_val,
-            "created_at": row.get("created_at"),
-            "scheduled_start_at": row.get("scheduled_start_at"),
-            "cancelled_at": row.get("cancelled_at"),
-            "cancellation_reason": row.get("cancellation_reason"),
-        },
-        "appliance": app_data,
-        "address": addr_data,
-        "payment": {
-            "state": "pending",
-            "amount": "150.00",
-            "currency": "MYR",
-            "invoice_reference": f"INV-{repair_id[:6].upper()}",
-            "available": True,
-        },
-        "assignment": {
-            "state": assignment_state,
-        },
-        "cancellation": {
-            "eligible": status_val not in ("completed", "cancelled"),
-            "enabled": True,
-            "reason": "Free cancellation available up to 2 hours prior to scheduled window.",
-        },
+        "repair": row, "appliance": appliance, "address": address, "payment": invoice_summary(repair_id, user),
+        "assignment": {"state": assignment["assignment_status"] if assignment else "unassigned"},
+        "cancellation": {"eligible": eligible, "enabled": True, "reason": "Cancellation is available before travel starts and until two hours before a scheduled visit."},
     }
 
 
 @router.post("/{repair_id}/cancel")
 def cancel_repair(
-    repair_id: str,
+    repair_id: UUID,
     payload: CancelRepairRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Cancels a repair request with user-specified reason."""
-    now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        supabase.table("repair_requests").update({
-            "status": "cancelled",
-            "cancelled_at": now_iso,
-            "cancellation_reason": payload.reason,
-        }).eq("id", repair_id).execute()
-    except Exception:
-        pass
-
-    if repair_id in _MEM_REPAIRS:
-        _MEM_REPAIRS[repair_id]["status"] = "cancelled"
-        _MEM_REPAIRS[repair_id]["cancelled_at"] = now_iso
-        _MEM_REPAIRS[repair_id]["cancellation_reason"] = payload.reason
-
-    return {"id": repair_id, "status": "cancelled"}
+    return apply_action(supabase, user, repair_id, "cancel", reason=payload.reason)
 
 
 @router.get("/{repair_id}/technician-photo")
 def get_technician_photo(
-    repair_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    repair_id: UUID,
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Returns technician avatar image in JPEG format."""
-    return Response(content=FALLBACK_JPEG_BYTES, media_type="image/jpeg")
+    repair = owned_repair(repair_id, user, "id,status")
+    assignment = current_assignment(repair_id)
+    if repair["status"] in ("cancelled", "closed") or not assignment or assignment["assignment_status"] != "accepted":
+        raise HTTPException(404, "No technician photo.")
+    tech_id = assignment["technician_id"]
+    profile = first(supabase.table("technician_profiles").select("avatar_path").eq("user_id", tech_id).limit(1))
+    path = profile.get("avatar_path") or ""
+    if not path.startswith(f"{tech_id}/") or len(path.split("/")) != 2 or ".." in path:
+        raise HTTPException(404, "No technician photo.")
+    try:
+        data = supabase.storage.from_("profile-avatars").download(path)
+        if not data or len(data) > 5242880:
+            raise ValueError("Invalid photo size")
+        with Image.open(io.BytesIO(data)) as photo:
+            if photo.width * photo.height > 20000000:
+                raise ValueError("Invalid photo dimensions")
+            photo.thumbnail((512, 512))
+            output = io.BytesIO()
+            photo.convert("RGB").save(output, format="JPEG")
+    except Exception as exc:
+        raise HTTPException(404, "Technician photo unavailable.") from exc
+    return Response(content=output.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/{repair_id}/quotation")
 def get_quotation_state(
-    repair_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    repair_id: UUID,
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Fetches the formal quotation state for client review or technician submission."""
-    # Check database or memory
-    quote = _MEM_QUOTES.get(repair_id)
-    if not quote:
-        # Check DB quotations table
-        try:
-            res = supabase.table("quotations").select("*").eq("repair_request_id", repair_id).order("version", desc=True).limit(1).maybe_single().execute()
-            if res.data:
-                quote = res.data
-        except Exception:
-            pass
-
-    # If no quotation exists yet, offer initial state
-    if not quote:
-        return {
-            "enabled": True,
-            "repair_status": "in_progress",
-            "quotation": None,
-            "assignment_id": str(uuid.uuid4()),
-            "submission_id": str(uuid.uuid4()),
-            "can_submit": True,
-            "can_decide": False,
-            "can_start": False,
-        }
-
-    status_val = quote.get("status", "pending")
+    own = first(supabase.table("repair_requests").select(REPAIR_FIELDS).eq("id", str(repair_id))
+                .eq("customer_id", user.id).limit(1), required=False)
+    assignment = current_assignment(repair_id, None if own else user.id)
+    is_tech = bool(not own and "technician" in user.roles and assignment and assignment["assignment_status"] == "accepted")
+    if not own and not is_tech:
+        raise HTTPException(404, "Repair unavailable.")
+    row = own or first(supabase.table("repair_requests").select(REPAIR_FIELDS).eq("id", str(repair_id)).limit(1))
+    quote = None
+    if assignment and row["customer_id"]:
+        quote = first(supabase.table("repair_quotations").select("id,version,description,total_myr,status,decision_reason,started_at")
+                      .eq("repair_request_id", str(repair_id)).eq("customer_id", row["customer_id"])
+                      .eq("assignment_id", assignment["id"]).order("version", desc=True).limit(1), required=False)
+    if quote:
+        quote.update(scheduled_start_at=row["scheduled_start_at"], scheduled_end_at=row["scheduled_end_at"])
+    can_submit = bool(is_tech and row["customer_id"] and row["status"] == "diagnosing" and (not quote or quote["status"] == "rejected"))
     return {
-        "enabled": True,
-        "repair_status": "in_progress",
-        "quotation": {
-            "id": str(quote.get("id")),
-            "version": int(quote.get("version", 1)),
-            "description": quote.get("description", "Replacement parts & diagnostic labor"),
-            "total_myr": float(quote.get("total_myr", 150.0)),
-            "status": status_val,
-            "decision_reason": quote.get("decision_reason") or "",
-            "scheduled_start_at": quote.get("scheduled_start_at"),
-            "scheduled_end_at": quote.get("scheduled_end_at"),
-            "started_at": quote.get("started_at"),
-        },
-        "assignment_id": str(quote.get("assignment_id", uuid.uuid4())),
-        "submission_id": str(quote.get("submission_id", uuid.uuid4())),
-        "can_submit": False,
-        "can_decide": status_val == "pending",
-        "can_start": status_val == "accepted" and not quote.get("started_at"),
+        "enabled": bool(row["customer_id"]), "repair_status": row["status"], "quotation": quote,
+        "assignment_id": assignment["id"] if assignment else None, "submission_id": str(uuid4()) if can_submit else None,
+        "can_submit": can_submit, "can_decide": bool(own and row["status"] == "quoted" and quote and quote["status"] == "pending"),
+        "can_start": bool(is_tech and row["status"] in ("quoted", "scheduled") and quote and quote["status"] == "accepted" and not quote["started_at"]),
     }
 
 
 @router.post("/{repair_id}/quotation")
 def submit_quotation(
-    repair_id: str,
+    repair_id: UUID,
     payload: QuotationSubmission,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Technician submits a formal quotation for client approval."""
-    quote_id = payload.request_id
-    now_iso = datetime.now(timezone.utc).isoformat()
-    quote_data = {
-        "id": quote_id,
-        "repair_request_id": repair_id,
-        "technician_id": user.id,
-        "version": 1,
-        "description": payload.description,
-        "total_myr": float(payload.total_myr),
-        "status": "pending",
-        "created_at": now_iso,
-        "updated_at": now_iso,
-    }
-
-    try:
-        supabase.table("quotations").insert(quote_data).execute()
-    except Exception:
-        pass
-
-    _MEM_QUOTES[repair_id] = quote_data
-    return {"id": quote_id, "status": "pending"}
+    return apply_action(supabase, user, repair_id, "submit_quote", assignment_id=str(payload.assignment_id),
+                        quote_id=str(payload.request_id), description=payload.description, total_myr=str(payload.total_myr))
 
 
 @router.post("/{repair_id}/quotation/{quote_id}/decision")
 def decide_quotation(
-    repair_id: str,
-    quote_id: str,
+    repair_id: UUID,
+    quote_id: UUID,
     payload: QuotationDecision,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(active_mobile_user),
 ):
     """Client accepts or rejects a formal quotation."""
-    new_status = "accepted" if payload.action == "accept" else "rejected"
-    now_iso = datetime.now(timezone.utc).isoformat()
-
-    try:
-        supabase.table("quotations").update({
-            "status": new_status,
-            "decision_reason": payload.reason or "",
-            "updated_at": now_iso,
-        }).eq("id", quote_id).execute()
-    except Exception:
-        pass
-
-    if repair_id in _MEM_QUOTES:
-        _MEM_QUOTES[repair_id]["status"] = new_status
-        _MEM_QUOTES[repair_id]["decision_reason"] = payload.reason or ""
-
-    return {"id": quote_id, "status": new_status}
+    return apply_action(supabase, user, repair_id, f"{payload.action}_quote", quote_id=str(quote_id), reason=payload.reason)
 
 
 @router.post("/{repair_id}/quotation/{quote_id}/start")
 def start_approved_repair(
-    repair_id: str,
-    quote_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    repair_id: UUID,
+    quote_id: UUID,
+    user: AuthenticatedUser = Depends(active_technician),
 ):
     """Technician marks approved repair as officially started."""
-    now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        supabase.table("quotations").update({
-            "started_at": now_iso,
-            "updated_at": now_iso,
-        }).eq("id", quote_id).execute()
-    except Exception:
-        pass
-
-    if repair_id in _MEM_QUOTES:
-        _MEM_QUOTES[repair_id]["started_at"] = now_iso
-
-    return {"id": quote_id, "started_at": now_iso}
+    assignment = current_assignment(repair_id, user.id)
+    if not assignment:
+        raise HTTPException(404, "Assignment unavailable.")
+    return apply_action(supabase, user, repair_id, "start_quote", assignment_id=assignment["id"], quote_id=str(quote_id))

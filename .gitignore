@@ -38,3 +38,10 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Legacy reference / backup folders & scratch
+CyberHub JS/
+CyberHub Old/
+CyberHub Vite - Copy (3)/
+Cyber_App/.expo/
+scratch/

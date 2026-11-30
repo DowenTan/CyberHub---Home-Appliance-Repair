@@ -84,6 +84,7 @@ const ServiceAnalytics = () => {
     const tooltip = tooltipRef.current;
     if (!canvas || !viewport) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     let seed = 42;

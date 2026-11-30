@@ -691,7 +691,7 @@ function openCrudModal({ type, mode = 'create', id, initialData = {}, store, onS
       </div>
       <div class="ch-crud-modal-footer">
         <button type="button" class="btn-small outline ch-modal-cancel">Cancel</button>
-        <button type="button" class="btn-primary ch-modal-save">💾 Save to Supabase</button>
+        <button type="button" class="btn-primary ch-modal-save">💾 Add</button>
       </div>
     </div>
   `;

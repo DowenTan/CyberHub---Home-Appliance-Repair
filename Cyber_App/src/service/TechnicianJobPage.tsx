@@ -19,7 +19,13 @@ export default function TechnicianJobPage({ id, onBack }: { id: string; onBack: 
   const [enabled, setEnabled] = useState(false), [action, setAction] = useState<'accept' | 'reject' | 'on_the_way' | 'arrived' | 'diagnosing' | 'completed' | null>(null)
   const [progressEnabled, setProgressEnabled] = useState(false)
   const [hasQuotation, setHasQuotation] = useState<boolean | null>(null)
-  const nextStatus = job?.assignment_status === 'accepted' ? ({ scheduled: 'on_the_way', on_the_way: 'arrived', arrived: 'diagnosing', in_progress: 'completed' } as const)[job.repair_requests.status as 'scheduled' | 'on_the_way' | 'arrived' | 'in_progress'] : undefined
+  const [aiChecklist, setAiChecklist] = useState<{ steps: string[]; safety_advice?: string | null; confidence?: number | null } | null>(null)
+  const [checklistOpen, setChecklistOpen] = useState(false)
+  const progressSteps: Record<string, 'on_the_way' | 'arrived' | 'diagnosing' | 'completed'> = {
+    pending: 'on_the_way', awaiting_assignment: 'on_the_way', offered: 'on_the_way', scheduled: 'on_the_way',
+    on_the_way: 'arrived', arrived: 'diagnosing', in_progress: 'completed',
+  }
+  const nextStatus = job?.assignment_status === 'accepted' ? progressSteps[job.repair_requests.status] : undefined
   const [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState('')
   const lock = useRef(false), mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
@@ -43,7 +49,7 @@ export default function TechnicianJobPage({ id, onBack }: { id: string; onBack: 
         if (!response.ok) throw new Error('Unable to load this job. Please retry.')
         const result = await response.json()
         if (result.job?.repair_requests?.id !== id || typeof result.job.assignment_status !== 'string') throw new Error('The job response could not be verified.')
-        if (active) { setJob(result.job); setEnabled(result.actions_enabled === true); setProgressEnabled(result.progress_enabled === true) }
+        if (active) { setJob(result.job); setEnabled(result.actions_enabled === true); setProgressEnabled(result.progress_enabled === true); setAiChecklist(result.ai_checklist ?? null) }
       } catch (cause) { if (active) setError(cause instanceof Error && cause.name !== 'AbortError' ? cause.message : 'The request timed out. Please retry.') }
       finally { clearTimeout(timer); if (active) setLoading(false) }
     })()
@@ -99,6 +105,25 @@ export default function TechnicianJobPage({ id, onBack }: { id: string; onBack: 
       {nextStatus && progressEnabled && (nextStatus !== 'diagnosing' || hasQuotation === false) && <Button title={nextStatus === 'diagnosing' ? t('Start checking') : t('Update to {status}', { status: t(repairLabel(nextStatus)) })} disabled={busy || loading} onPress={() => setAction(nextStatus)} />}
     </GlassCard>}
     {job?.assignment_status === 'accepted' && account && <QuotationPanel key={`${account.id}:${id}`} owner={account.id} repairId={id} onChanged={retry} onWorkflowLoaded={setHasQuotation} />}
+    {aiChecklist && (aiChecklist.steps.length > 0 || !!aiChecklist.safety_advice) && (
+      <GlassCard style={ui.card}>
+        <Button
+          title={checklistOpen ? 'AI checklist ▲' : 'AI checklist ▼'}
+          secondary
+          onPress={() => setChecklistOpen(open => !open)}
+        />
+        {checklistOpen && (
+          <>
+            {!!aiChecklist.safety_advice && <Message text={aiChecklist.safety_advice} error />}
+            {aiChecklist.steps.map((step, idx) => (
+              <Text key={idx} translateCopy={false} style={ui.body}>
+                {idx + 1}. {step}
+              </Text>
+            ))}
+          </>
+        )}
+      </GlassCard>
+    )}
     <Button title="Back to jobs" secondary disabled={busy} onPress={onBack} />
     {action && <ApplianceModal title={action === 'accept' ? 'Accept this job?' : action === 'reject' ? 'Decline this job?' : 'Update job progress?'} onClose={() => { if (!lock.current) setAction(null) }}>
       <Text translateCopy={false} style={ui.body}>{job?.repair_requests.issue_title}</Text>

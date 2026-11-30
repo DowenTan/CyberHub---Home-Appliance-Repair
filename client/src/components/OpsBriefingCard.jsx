@@ -161,7 +161,7 @@ export default function OpsBriefingCard({ orders = [], technicians = [], onActio
                   border: '1px solid rgba(56, 189, 248, 0.3)',
                 }}
               >
-                Generated 08:00 MYT · AI-assisted
+                Generated {generated_at ? ` at ${generated_at}` : ' today'}
               </span>
               {is_stale && (
                 <span

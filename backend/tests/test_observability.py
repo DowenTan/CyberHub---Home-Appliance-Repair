@@ -1,6 +1,8 @@
 """Unit tests for Observability, Health/Readiness Probes, and Audit Trail (C11)."""
 
 import pytest
+from unittest.mock import MagicMock
+from backend.routers import health
 from fastapi import HTTPException
 
 from backend.routers.health import (
@@ -26,7 +28,19 @@ def test_health_readiness_endpoint():
     assert "ai_copilot" in res["subsystems"]
 
 
-def test_list_audit_logs_endpoint():
+@pytest.fixture
+def audit_db(monkeypatch):
+    db = MagicMock()
+    query = db.table.return_value.select.return_value.order.return_value
+    query.ilike.return_value = query
+    response = query.range.return_value.execute.return_value
+    response.data = [{"id": "one", "event_type": "spare_parts.update", "row_hash": "test-hash"}]
+    response.count = 1
+    monkeypatch.setattr(health, "get_db", lambda: db)
+    return query
+
+
+def test_list_audit_logs_endpoint(audit_db):
     user = {"id": "admin-1", "roles": ["admin"]}
     res = list_audit_logs(limit=10, offset=0, user=user)
 
@@ -37,7 +51,7 @@ def test_list_audit_logs_endpoint():
     assert "row_hash" in res["data"][0]
 
 
-def test_list_audit_logs_filtering():
+def test_list_audit_logs_filtering(audit_db):
     user = {"id": "admin-1", "roles": ["admin"]}
     res = list_audit_logs(limit=10, offset=0, event_type="spare_parts", user=user)
 
@@ -46,9 +60,16 @@ def test_list_audit_logs_filtering():
         assert "spare_parts" in item["event_type"].lower()
 
 
-def test_export_audit_logs_csv_endpoint():
+def test_export_audit_logs_csv_endpoint(audit_db):
     user = {"id": "admin-1", "roles": ["super_admin"]}
     res = export_audit_logs_csv(user=user)
 
     assert res.media_type == "text/csv"
     assert "cyberhub_audit_logs.csv" in res.headers.get("Content-Disposition", "")
+
+
+def test_failed_audit_read_never_returns_sample_events(audit_db):
+    audit_db.range.return_value.execute.side_effect = RuntimeError("unavailable")
+    with pytest.raises(HTTPException) as error:
+        list_audit_logs(user={"id": "staff"})
+    assert error.value.status_code == 503

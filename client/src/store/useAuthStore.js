@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '../lib/supabaseClient.js';
 import { getMe, recordAuditEvent } from '../lib/api.js';
+import { containsSqlInjection } from '../lib/sqliProtection.js';
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -21,8 +22,8 @@ export const useAuthStore = create((set, get) => ({
           set({ profile, loading: false });
         } catch (err) {
           console.warn('Could not load profile from /api/me, resolving fallback staff identity:', err);
-          const metaRole = session.user.app_metadata?.role || session.user.user_metadata?.role;
-          const isSuper = metaRole === 'super_admin' || (session.user.email && session.user.email.includes('admin'));
+          const metaRole = session.user.app_metadata?.role;
+          const isSuper = metaRole === 'super_admin';
           const isStaff = isSuper || ['admin', 'executive', 'hr_manager', 'technician'].includes(metaRole);
           if (isStaff) {
             set({
@@ -30,7 +31,7 @@ export const useAuthStore = create((set, get) => ({
                 id: session.user.id,
                 email: session.user.email,
                 full_name: session.user.user_metadata?.full_name || 'Staff User',
-                roles: [metaRole || 'super_admin'],
+                roles: [metaRole],
                 branch_ids: [null],
                 is_super_admin: isSuper,
                 is_staff: true,
@@ -46,18 +47,18 @@ export const useAuthStore = create((set, get) => ({
       }
 
       // Listen for auth changes (token refresh, logout, etc.)
-      supabase.auth.onAuthStateChange(async (event, newSession) => {
+      supabase.auth.onAuthStateChange((event, newSession) => {
         if (event === 'SIGNED_OUT' || !newSession) {
           set({ user: null, session: null, profile: null, loading: false });
-        } else if (newSession) {
-          set({ user: newSession.user, session: newSession });
-          try {
-            const profile = await getMe();
-            set({ profile, loading: false });
-          } catch {
-            set({ loading: false });
-          }
+          return;
         }
+        set({ user: newSession.user, session: newSession });
+        // Auth listeners run under the Supabase session lock. Use the event's token directly.
+        getMe(newSession.access_token).then((profile) => {
+          if (get().session === newSession) set({ profile, loading: false });
+        }).catch(() => {
+          if (get().session === newSession) set({ loading: false });
+        });
       });
     } catch (err) {
       console.error('Error during initAuth:', err);
@@ -68,14 +69,18 @@ export const useAuthStore = create((set, get) => ({
   signIn: async (email, password, totpCode = '') => {
     set({ loading: true, error: null, mfaRequired: false });
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Invalid email or password.');
+      if (containsSqlInjection(email) || containsSqlInjection(password)) {
+        set({ loading: false, error: 'Invalid input or SQL injection attempt detected.' });
+        throw new Error('Invalid input or SQL injection attempt detected.');
       }
+
+      const login = email.trim().toLowerCase();
+      const match = /^(?:t-?)?(\d+)$/.exec(login);
+      const address = login.includes('@') ? login
+        : match ? `t-${match[1].padStart(3, '0')}@cyberhub.com`
+        : `${login.replace(/\s+/g, '.')}@cyberhub.com`;
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: address, password });
+      if (signInError) throw signInError;
 
       let activeSession = data.session;
 
@@ -128,12 +133,12 @@ export const useAuthStore = create((set, get) => ({
             .eq('user_id', data.user.id);
 
           const dbRoles = (roleRows || []).map((r) => r.role);
-          const metaRole = data.user.app_metadata?.role || data.user.user_metadata?.role;
-          if (metaRole && !dbRoles.includes(metaRole)) {
+          const metaRole = data.user.app_metadata?.role;
+          if (metaRole && dbRoles.length === 0) {
             dbRoles.push(metaRole);
           }
 
-          const isSuper = dbRoles.includes('super_admin') || (data.user.email && data.user.email.toLowerCase().includes('admin'));
+          const isSuper = dbRoles.includes('super_admin');
           const isStaff = isSuper || dbRoles.some((r) => ['admin', 'executive', 'hr_manager', 'technician'].includes(r));
 
           if (isStaff) {
@@ -141,7 +146,7 @@ export const useAuthStore = create((set, get) => ({
               id: data.user.id,
               email: data.user.email,
               full_name: data.user.user_metadata?.full_name || 'Staff User',
-              roles: dbRoles.length > 0 ? dbRoles : ['super_admin'],
+              roles: dbRoles,
               branch_ids: [null],
               is_super_admin: isSuper,
               is_staff: true,

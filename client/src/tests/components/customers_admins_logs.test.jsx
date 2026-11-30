@@ -1,15 +1,28 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Customers from '../../pages/Customers.jsx';
 import Admins from '../../pages/Admins.jsx';
 import Logs from '../../pages/Logs.jsx';
 import { useDashboardStore } from '../../store/useDashboardStore.js';
-import { INITIAL_CUSTOMERS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from '../../store/initialDbData.js';
+import { INITIAL_CUSTOMERS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from './accountFixtures.js';
+
+vi.mock('../../lib/api', async (load) => ({
+  ...await load(),
+  createCustomer: vi.fn(async () => ({ customer: { id: 'server-customer' } })),
+  updateAdminUser: vi.fn(async () => ({ success: true })),
+  deleteAdminUser: vi.fn(async () => ({ success: true })),
+  inviteStaffUser: vi.fn(async () => ({ user_id: 'server-admin' })),
+  updateGlobalPricing: vi.fn(async () => ({ data: [{}] })),
+  undoAuditLogAction: vi.fn(async () => ({ success: true })),
+  getBranches: vi.fn(async () => ({ branches: [{ id: 'branch-1', name: 'HQ' }] })),
+  recordAuditEvent: vi.fn(),
+}));
 
 describe('Customers, Admins & Audit Logs Management Suite', () => {
   beforeEach(() => {
     // Reset store state to initial seed data
     useDashboardStore.setState({
+      fetchSupabaseData: vi.fn(),
       customers: [...INITIAL_CUSTOMERS],
       admins: [...INITIAL_ADMINS],
       auditLogs: [...INITIAL_AUDIT_LOGS],
@@ -68,8 +81,8 @@ describe('Customers, Admins & Audit Logs Management Suite', () => {
 
       // Verify 360 modal content
       expect(screen.getByText(/Customer 360 Profile:/i)).toBeInTheDocument();
-      expect(screen.getByText(/Customer 360 Brief/i)).toBeInTheDocument();
-      expect(screen.getByText(/Access is logged/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Customer details' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reveal phone' })).toBeInTheDocument();
     });
 
     it('opens Add Customer modal and allows adding a new customer profile', async () => {
@@ -134,116 +147,108 @@ describe('Customers, Admins & Audit Logs Management Suite', () => {
         expect(targetAdmin?.status).toBe('suspended');
       });
     });
-  });
 
-  describe('3. Audit Logs, Actor Filters & Undo Mechanism', () => {
-    it('renders audit action log entries and calculates actor statistics', () => {
-      render(<Logs />);
-
-      expect(screen.getByText(/System & Audit Action Logs/i)).toBeInTheDocument();
-      expect(screen.getByText(/Total Action Logs/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/Done by Superadmin/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText(/Done by Admin/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText(/Reversible Actions/i)).toBeInTheDocument();
-
-      // Check log actions from initial dataset
-      expect(screen.getByText('global_settings.update')).toBeInTheDocument();
-      expect(screen.getByText('spare_parts.markup_update')).toBeInTheDocument();
-
-      // Verify zero emojis
-      const bodyText = document.body.textContent || '';
-      expect(bodyText).not.toMatch(/[\uD83C-\uDBFF\uDC00-\uDFFF]/);
+    it('does not expose password column in SmartTable for security compliance', () => {
+      render(<Admins />);
+      // Verify Password column header is not exposed in the smart table
+      const passwordHeaders = screen.queryAllByRole('columnheader', { name: /password/i });
+      expect(passwordHeaders.length).toBe(0);
     });
 
-    it('filters log entries by actor role: Done by Superadmin vs Done by Admin', () => {
-      render(<Logs />);
+    it('displays delete button ONLY when admin is suspended, and requires yes/no confirmation', async () => {
+      // Set one regular admin to suspended
+      useDashboardStore.setState((s) => ({
+        admins: (s.admins || []).map((a) =>
+          a.id === '70f3d356-93af-4490-9c5a-85e778762094' ? { ...a, status: 'suspended', role: 'admin', name: 'Tan Regular Admin' } : { ...a, status: 'active' }
+        ),
+      }));
 
-      // Initially All Actors is active and both superadmin and admin logs appear
-      expect(screen.getByText('global_settings.update')).toBeInTheDocument();
-      expect(screen.getByText('spare_parts.markup_update')).toBeInTheDocument();
+      render(<Admins />);
 
-      // Filter by "Done by Superadmin"
-      const superAdminFilterBtn = screen.getByRole('button', { name: /Done by Superadmin/i });
-      fireEvent.click(superAdminFilterBtn);
+      // Exactly 1 delete button should appear for the suspended admin
+      const deleteButtons = screen.getAllByTitle(/Delete Suspended Admin/i);
+      expect(deleteButtons.length).toBe(1);
 
-      // Should display super_admin actions like global_settings.update
-      expect(screen.getByText('global_settings.update')).toBeInTheDocument();
-      // Admin action spare_parts.markup_update should NOT be in the filtered table
-      expect(screen.queryByText('spare_parts.markup_update')).not.toBeInTheDocument();
+      // Click delete button
+      fireEvent.click(deleteButtons[0]);
 
-      // Filter by "Done by Admin"
-      const adminFilterBtn = screen.getByRole('button', { name: /Done by Admin/i });
-      fireEvent.click(adminFilterBtn);
+      // Regular admin shows confirmation warning with "Yes, Delete" and "No"
+      expect(screen.getByText(/Are you sure you want to remove dashboard access/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Yes, Delete/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /No/i })).toBeInTheDocument();
 
-      // Now spare_parts.markup_update should be present, but global_settings.update should not
-      expect(screen.getByText('spare_parts.markup_update')).toBeInTheDocument();
-      expect(screen.queryByText('global_settings.update')).not.toBeInTheDocument();
+      // Click "Yes, Delete"
+      fireEvent.click(screen.getByRole('button', { name: /Yes, Delete/i }));
 
-      // Reset to All Actors
-      const allFilterBtn = screen.getByRole('button', { name: /All Actors/i });
-      fireEvent.click(allFilterBtn);
-
-      expect(screen.getByText('global_settings.update')).toBeInTheDocument();
-      expect(screen.getByText('spare_parts.markup_update')).toBeInTheDocument();
-    });
-
-    it('triggers Undo Action workflow: opens modal, confirms undo, rolls back state, and marks log as reverted', async () => {
-      // Set initial pricing state before rollback test
-      useDashboardStore.setState({
-        globalPricing: {
-          diagnosticFee: 65.0, // modified price by LOG-101
-        },
+      // Admin should be removed from store
+      await waitFor(() => {
+        const admins = useDashboardStore.getState().admins;
+        expect(admins.some((a) => a.id === '70f3d356-93af-4490-9c5a-85e778762094')).toBe(false);
       });
+    });
 
-      render(<Logs />);
+    it('requires typing exact name to confirm deletion when deleting a suspended superadmin', async () => {
+      // Set one superadmin to suspended
+      useDashboardStore.setState((s) => ({
+        admins: [
+          {
+            id: 'test-super-del-1',
+            name: 'Suspended Superadmin',
+            email: 'testsuper@cyberhub.com',
+            role: 'super_admin',
+            status: 'suspended',
+            password: 'Admin@CyberHub2026!',
+          },
+          ...(s.admins || []),
+        ],
+      }));
 
-      // Find the Undo button for LOG-101 (which is reversible)
-      const undoButtons = screen.getAllByTitle(/Undo this action/i);
-      expect(undoButtons.length).toBeGreaterThanOrEqual(1);
+      render(<Admins />);
 
-      // Click Undo
-      fireEvent.click(undoButtons[0]);
+      // Delete button appears for suspended superadmin
+      const deleteButtons = screen.getAllByTitle(/Delete Suspended Admin/i);
+      expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
+      fireEvent.click(deleteButtons[0]);
 
-      // Confirm Undo modal pops up
-      expect(screen.getByText(/Revert & Undo Action/i)).toBeInTheDocument();
-      expect(screen.getByText(/Log Reference: LOG-101/i)).toBeInTheDocument();
-      expect(screen.getByText(/Are you sure you want to revert this action/i)).toBeInTheDocument();
+      // Critical warning appears
+      expect(screen.getByText(/CRITICAL ACTION/i) || screen.getByText(/Deleting Superadmin/i)).toBeInTheDocument();
+      expect(screen.getByText(/please type their exact name/i)).toBeInTheDocument();
 
-      // Click the Confirm Undo button
-      const confirmBtn = screen.getByText('Confirm & Revert Action');
+      // Confirm button is disabled initially
+      const confirmBtn = screen.getByRole('button', { name: /Delete Superadmin/i });
+      expect(confirmBtn).toBeDisabled();
+
+      // Type wrong name
+      const input = screen.getByPlaceholderText(/to confirm/i);
+      fireEvent.change(input, { target: { value: 'Wrong Name' } });
+      expect(confirmBtn).toBeDisabled();
+
+      // Type exact name
+      fireEvent.change(input, { target: { value: 'Suspended Superadmin' } });
+      expect(confirmBtn).not.toBeDisabled();
+
+      // Click confirm
       fireEvent.click(confirmBtn);
 
-      // Verify that store state was restored: diagnosticFee rolled back to 45.0
       await waitFor(() => {
-        const state = useDashboardStore.getState();
-        expect(state.globalPricing.diagnosticFee).toBe(45.0);
-
-        // Verify that original LOG-101 is KEPT in audit logs, not deleted or removed
-        const log101 = state.auditLogs.find((l) => l.id === 'LOG-101');
-        expect(log101).toBeDefined();
-        expect(log101.status).toBe('reverted');
-        expect(log101.revertedBy).toBeDefined();
-        expect(log101.revertedAt).toBeDefined();
-
-        // Verify compensating undo log was prepended and tracks who undid what
-        const undoLog = state.auditLogs.find(
-          (l) => l.action.endsWith('.revert') && l.details.includes('LOG-101')
-        );
-        expect(undoLog).toBeDefined();
-        expect(undoLog.actorName).toBeDefined();
-        expect(undoLog.details).toContain('reverted by');
+        const admins = useDashboardStore.getState().admins;
+        expect(admins.some((a) => a.id === 'test-super-del-1')).toBe(false);
       });
+    });
+  });
 
-      // Verify original log row and attribution is rendered in the UI
-      await waitFor(() => {
-        expect(screen.getByText('LOG-101')).toBeInTheDocument();
-        expect(screen.getAllByText(/REVERTED/i).length).toBeGreaterThanOrEqual(1);
-        expect(screen.getAllByText(/Undone by:/i).length).toBeGreaterThanOrEqual(1);
-      });
+  describe('Audit history', () => {
+    it('filters recorded events by actor, supports undo, and tracks undo actions in logs', async () => {
+      render(<Logs />);
+      expect(screen.getByText('global_settings.update')).toBeInTheDocument();
+      fireEvent.change(screen.getByRole('combobox', {name: 'Actor'}), {target: {value: 'admin'}});
+      expect(screen.queryByText('global_settings.update')).toBeNull();
+      expect(screen.getByText('spare_parts.markup_update')).toBeInTheDocument();
 
-      // Verify toast notification is displayed
+      const undoBtns = screen.getAllByTitle('Undo this action');
+      fireEvent.click(undoBtns[0]);
       await waitFor(() => {
-        expect(screen.getByText(/Action \[LOG-101\] has been successfully undone and reverted\./i)).toBeInTheDocument();
+        expect(useDashboardStore.getState().auditLogs.some((l) => l.action === 'audit.undo')).toBe(true);
       });
     });
   });
@@ -302,6 +307,8 @@ describe('Customers, Admins & Audit Logs Management Suite', () => {
       const editButtons = screen.getAllByTitle('Edit Staff Credentials');
       expect(editButtons.length).toBeGreaterThanOrEqual(1);
 
+      await screen.findByRole('option', { name: 'HQ' });
+
       // Simulate rapid multi-click on Send Invitation button
       const sendInvitationBtn = screen.getByRole('button', { name: /Send Invitation/i });
       fireEvent.click(sendInvitationBtn);
@@ -352,22 +359,8 @@ describe('Customers, Admins & Audit Logs Management Suite', () => {
 
       render(<Logs />);
 
-      // Verify "Changes Made by Me" metric card is present
-      expect(screen.getByText(/Changes Made by Me/i)).toBeInTheDocument();
-
-      // Find "Done by Me" filter button
-      const byMeFilterBtn = screen.getByRole('button', { name: /Done by Me/i });
-      expect(byMeFilterBtn).toBeInTheDocument();
-
-      // Click "Done by Me"
-      fireEvent.click(byMeFilterBtn);
-
-      // Verify that the CRUD action for Chloe Tan is visible in the filtered table
-      await waitFor(() => {
-        expect(screen.getByText('admin.create')).toBeInTheDocument();
-        expect(screen.getAllByText('YOU').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getAllByText('CREATE').length).toBeGreaterThanOrEqual(1);
-      });
+      fireEvent.change(screen.getByRole('combobox', {name: 'Actor'}), {target: {value: 'me'}});
+      expect(screen.getByText('admin.create')).toBeInTheDocument();
     });
   });
 });

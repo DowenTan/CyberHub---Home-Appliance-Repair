@@ -17,3 +17,17 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     autoRefreshToken: true,
   },
 });
+
+export async function verifyCurrentPassword(user, password) {
+  const verifier = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+      storageKey: 'cyberhub-verify-' + crypto.randomUUID() },
+  });
+  const { data, error } = await verifier.auth.signInWithPassword({ email: user.email, password });
+  if (error) throw error;
+  try {
+    if (data.user?.id !== user.id) throw new Error('Could not verify the signed-in account.');
+  } finally {
+    await verifier.auth.signOut({ scope: 'local' });
+  }
+}

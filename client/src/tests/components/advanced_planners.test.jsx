@@ -14,7 +14,7 @@ describe('Advanced Dashboard Planners & Governance (D6, D10, D11)', () => {
     { code: 'T-002', name: 'Ahmad Razif', skills: ['Refrigerator'], status: 'ONLINE', zone: 'Klang Valley' },
   ];
 
-  it('BatchDispatchPlanner (D6) renders timeline, KPIs, and handles apply/undo with zero emojis', () => {
+  it('BatchDispatchPlanner (D6) renders timeline, KPIs, and handles apply/undo with zero emojis', async () => {
     const handleApply = vi.fn();
     render(
       <BatchDispatchPlanner
@@ -32,7 +32,7 @@ describe('Advanced Dashboard Planners & Governance (D6, D10, D11)', () => {
     fireEvent.click(applyBtn);
 
     expect(handleApply).toHaveBeenCalled();
-    expect(screen.getByText(/Plan Active/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Plan Active/i)).toBeInTheDocument();
     expect(screen.getByText(/Undo Plan/i)).toBeInTheDocument();
 
     // Verify zero emojis
@@ -40,24 +40,40 @@ describe('Advanced Dashboard Planners & Governance (D6, D10, D11)', () => {
     expect(textContent).not.toMatch(/[\uD83C-\uDBFF\uDC00-\uDFFF]/);
   });
 
-  it('WorkforceSkillsPlanner (D11) renders 4-week coverage heat map and expiring certifications with zero emojis', () => {
-    render(<WorkforceSkillsPlanner technicians={sampleTechs} />);
-
-    expect(screen.getByText(/Workforce & Skills-Gap Planner/i)).toBeInTheDocument();
-    expect(screen.getByText(/Category Coverage Ratio Matrix/i)).toBeInTheDocument();
-    expect(screen.getByText(/Expiring Certifications/i)).toBeInTheDocument();
-    expect(screen.getByText(/Export CSV/i)).toBeInTheDocument();
-
-    // Verify zero emojis
-    const textContent = document.body.textContent || '';
-    expect(textContent).not.toMatch(/[\uD83C-\uDBFF\uDC00-\uDFFF]/);
+  it('shows only specialties and expiry dates on the supplied roster', () => {
+    render(<WorkforceSkillsPlanner technicians={[{name: 'Wei', code: 'T-1', specialty: 'HVAC', certifications: []}]} />);
+    expect(screen.getByText('HVAC')).toBeInTheDocument();
+    expect(screen.getByText('No expiry dates recorded.')).toBeInTheDocument();
   });
 
   it('AdminAnomalyDrawer (D10) displays security alerts and allows review actions with zero emojis', () => {
     const handleReview = vi.fn();
+    const alerts = [
+      {
+        id: 'ALT-1',
+        userId: 'admin-1',
+        ruleName: 'Off-Hours Pricing Modification',
+        severity: 'medium',
+        score: 0.72,
+        createdAt: '2026-11-14T23:35:00+08:00',
+        evidence: [{ timestamp: '23:32:10 MYT', action: 'price_update', target: 'PRT-001', detail: 'Markup adjusted' }],
+        suggestedAction: 'Verify pricing update.',
+      },
+      {
+        id: 'ALT-2',
+        userId: 'admin-2',
+        ruleName: 'Mass Data Modification Burst',
+        severity: 'high',
+        score: 0.88,
+        createdAt: '2026-11-14T14:15:00+08:00',
+        evidence: [],
+        suggestedAction: 'Review modified records.',
+      },
+    ];
     render(
       <AdminAnomalyDrawer
         isOpen={true}
+        alerts={alerts}
         onClose={vi.fn()}
         onReviewAlert={handleReview}
       />

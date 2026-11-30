@@ -13,37 +13,7 @@ export default function AdminAnomalyDrawer({
 }) {
   if (!isOpen) return null;
 
-  // Default sample alerts if none passed
-  const sampleAlerts = alerts.length > 0 ? alerts : [
-    {
-      id: 'ALT-HOURS-ADM02-1',
-      userId: 'admin_guest',
-      ruleName: 'Off-Hours Pricing Modification',
-      severity: 'medium',
-      score: 0.72,
-      createdAt: '2026-11-14T23:35:00+08:00',
-      evidence: [
-        { timestamp: '23:32:10 MYT', action: 'price_update', target: 'SKU-AC-CAP-45', detail: 'Markup adjusted by +8%' },
-        { timestamp: '23:34:45 MYT', action: 'price_update', target: 'SKU-REF-CMP-02', detail: 'Supplier cost manually modified' },
-      ],
-      suggestedAction: 'Verify if off-hours price correction was authorized by finance lead.',
-    },
-    {
-      id: 'ALT-MASS-ADM05-6',
-      userId: 'ops_lead_kl',
-      ruleName: 'Mass Data Modification Burst',
-      severity: 'high',
-      score: 0.88,
-      createdAt: '2026-11-14T14:15:00+08:00',
-      evidence: [
-        { timestamp: '14:12:02 MYT', action: 'bulk_update', target: 'technician_profiles', detail: 'Shift times updated for 8 technicians' },
-        { timestamp: '14:13:40 MYT', action: 'batch_edit', target: 'price_settings', detail: '5 parts labor floor modified' },
-      ],
-      suggestedAction: 'Review modified records and verify user intention.',
-    },
-  ];
-
-  const [activeAlerts, setActiveAlerts] = useState(sampleAlerts);
+  const [activeAlerts, setActiveAlerts] = useState(alerts);
 
   const handleAction = (alertId, action) => {
     setActiveAlerts((prev) => prev.filter((a) => a.id !== alertId));
@@ -114,7 +84,7 @@ export default function AdminAnomalyDrawer({
                 Admin Activity Anomaly Detection
               </h3>
               <p style={{ margin: 0, fontSize: '11.5px', color: '#9ca3af' }}>
-                Insider-risk telemetry and off-hours administrative alerts
+                Audit log alerts and off-hours administrative activity
               </p>
             </div>
           </div>

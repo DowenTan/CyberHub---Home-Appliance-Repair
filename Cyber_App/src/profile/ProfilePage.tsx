@@ -118,7 +118,7 @@ export default function ProfilePage({ onBack }: { onBack: () => void }) {
   return <Page title={editing ? 'Edit profile.' : 'Your profile.'} onBack={back} backDisabled={busy}>
     {!editing && account?.role === 'technician' && <Button title="Technician profile and availability" secondary onPress={() => setTechnicianProfile(true)} />}
     <Text style={s.intro}>{editing ? 'Keep your personal details up to date.' : 'Your personal details, all in one place.'}</Text>
-    <GlassCard style={s.identity}><Avatar path={displayed.avatar} preview={editing ? photo?.uri : undefined} name={displayed.name} /><View style={{ flex: 1 }}><Text translateCopy={!displayed.name} style={s.name}>{displayed.name || 'CyberHub member'}</Text><Text style={s.role}>{account?.role === 'technician' ? 'TECHNICIAN' : 'HOME MEMBER'}</Text></View></GlassCard>
+    <GlassCard style={s.identity}><Avatar path={displayed.avatar} preview={editing ? photo?.uri : undefined} name={displayed.name} /><View style={{ flex: 1 }}><Text translateCopy={!displayed.name} style={s.name}>{displayed.name || 'CyberHub member'}</Text><Text style={s.role}>{account?.role === 'technician' ? 'TECHNICIAN' : (account?.role === 'admin' ? 'ADMINISTRATOR' : 'HOME MEMBER')}</Text></View></GlassCard>
     {loading ? <Message text="Loading your profile…" /> : loadError ? <><Message text={loadError} error /><Button title="Retry loading profile" onPress={() => void load()} /></> : <>
       {editing && <><Button title={photo ? 'Choose another photo' : 'Change profile photo'} secondary disabled={busy} onPress={() => void choosePhoto()} /><Text style={s.hint}>JPG, PNG or WebP · Up to 5 MB. Saved after you review and confirm.</Text></>}
       <GlassCard style={s.card}><Text style={s.section}>PERSONAL DETAILS</Text>

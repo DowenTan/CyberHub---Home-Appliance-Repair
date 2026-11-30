@@ -13,126 +13,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from backend.core.database import get_db
-from backend.core.security import current_user, require_role
+from backend.core.security import AuthenticatedUser, current_user, log_audit_event, require_role
 
 router = APIRouter(tags=["Health & Audit"])
-
-# In-memory mock audit trail for testing / offline fallback
-_MOCK_AUDIT_LOGS: List[dict] = [
-    {
-        "id": "audit-001",
-        "actor_id": "usr-admin-1",
-        "actor_name": "Super Admin",
-        "actor_role": "super_admin",
-        "event_type": "global_settings.update",
-        "target": "diagnostic_fee",
-        "description": "Updated diagnostic fee from RM 45 to RM 65",
-        "details": {"key": "diagnostic_fee", "old": 45.0, "new": 65.0},
-        "created_at": "2026-11-19T10:15:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "a1b2c3d4e5f67890",
-    },
-    {
-        "id": "audit-002",
-        "actor_id": "usr-admin-2",
-        "actor_name": "Farah Nabilah",
-        "actor_role": "admin",
-        "event_type": "spare_parts_catalog.update",
-        "target": "PRT-045 (Drain Pump Motor)",
-        "description": "Updated markup on PRT-045 from 40% to 45%",
-        "details": {"sku": "PRT-045", "old_markup": 40.0, "new_markup": 45.0},
-        "created_at": "2026-11-19T09:40:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "b2c3d4e5f6789012",
-    },
-    {
-        "id": "audit-003",
-        "actor_id": "usr-admin-1",
-        "actor_name": "Super Admin",
-        "actor_role": "super_admin",
-        "event_type": "technician.dispatch",
-        "target": "Order ORD-501 (T-101 Mohd Faris)",
-        "description": "Dispatched technician T-101 (Mohd Faris) to Order ORD-501 in Petaling Jaya",
-        "details": {"order_id": "ORD-501", "tech_code": "T-101", "action": "assign"},
-        "created_at": "2026-11-19T08:30:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "c3d4e5f678901234",
-    },
-    {
-        "id": "audit-004",
-        "actor_id": "usr-admin-2",
-        "actor_name": "Farah Nabilah",
-        "actor_role": "admin",
-        "event_type": "order.status_update",
-        "target": "Order ORD-502 (Tan Kia Yu)",
-        "description": "Updated repair status from PENDING to IN_PROGRESS",
-        "details": {"order_id": "ORD-502", "old_status": "PENDING", "new_status": "IN_PROGRESS"},
-        "created_at": "2026-11-19T07:15:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "d4e5f67890123456",
-    },
-    {
-        "id": "audit-005",
-        "actor_id": "usr-tech-1",
-        "actor_name": "Mohd Faris bin Azman",
-        "actor_role": "technician",
-        "event_type": "technician.job_progress",
-        "target": "Order ORD-501",
-        "description": "Technician arrived on site and began diagnostics",
-        "details": {"order_id": "ORD-501", "progress_status": "arrived"},
-        "created_at": "2026-11-19T08:50:00Z",
-        "reversible": False,
-        "status": "applied",
-        "row_hash": "e5f6789012345678",
-    },
-    {
-        "id": "audit-006",
-        "actor_id": "usr-admin-1",
-        "actor_name": "Super Admin",
-        "actor_role": "super_admin",
-        "event_type": "admin.role_update",
-        "target": "Staff Farah Nabilah",
-        "description": "Promoted Farah Nabilah from Branch Coordinator to Admin",
-        "details": {"target_user_id": "usr-admin-2", "old_role": "coordinator", "new_role": "admin"},
-        "created_at": "2026-11-18T16:20:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "f67890123456789a",
-    },
-    {
-        "id": "audit-007",
-        "actor_id": "system-dispatcher",
-        "actor_name": "AI Auto-Dispatcher",
-        "actor_role": "system",
-        "event_type": "dispatch.auto_assigned",
-        "target": "Order ORD-504 (Critical Inverter)",
-        "description": "Automated AI dispatch matched T-002 Jason Rahman to emergency request",
-        "details": {"order_id": "ORD-504", "tech_code": "T-002", "score": 98.4},
-        "created_at": "2026-11-18T14:10:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "07890123456789ab",
-    },
-    {
-        "id": "audit-008",
-        "actor_id": "usr-admin-2",
-        "actor_name": "Farah Nabilah",
-        "actor_role": "admin",
-        "event_type": "customer.status_update",
-        "target": "Customer CUST-104 (Lucas Tan)",
-        "description": "Verified customer identity and assigned Returning VIP status",
-        "details": {"customer_id": "CUST-104", "old_status": "new", "new_status": "verified_vip"},
-        "created_at": "2026-11-18T11:05:00Z",
-        "reversible": True,
-        "status": "applied",
-        "row_hash": "1890123456789abc",
-    },
-]
-
 
 # =============================================================================
 # 1. Liveness & Readiness Probes
@@ -199,101 +82,186 @@ def list_audit_logs(
     actor_role: Optional[str] = None,
     user: dict = Depends(require_role("super_admin", "admin", "executive")),
 ):
-    """Retrieve paginated, filterable tamper-evident audit logs."""
-    is_test = "pytest" in sys.modules or os.environ.get("ENV") == "test"
-    db = get_db()
-
-    if db is not None and not is_test:
-        try:
-            query = db.table("audit_logs").select("*").order("created_at", desc=True)
-            if event_type:
-                query = query.ilike("event_type", f"%{event_type}%")
-            if actor_id:
-                query = query.eq("actor_id", actor_id)
-            if actor_role and actor_role != "all":
-                query = query.eq("actor_role", actor_role)
-            res = query.range(offset, offset + limit - 1).execute()
-            count = len(res.data) if res.data else 0
-            return {"data": res.data or [], "total": count, "limit": limit, "offset": offset}
-        except Exception:
-            pass
-
-    # Filter in-memory logs
-    filtered = _MOCK_AUDIT_LOGS
-    if event_type:
-        filtered = [l for l in filtered if event_type.lower() in l.get("event_type", "").lower() or event_type.lower() in l.get("description", "").lower()]
-    if actor_id:
-        filtered = [l for l in filtered if l.get("actor_id") == actor_id]
-    if actor_role and actor_role != "all":
-        filtered = [l for l in filtered if l.get("actor_role") == actor_role]
-
-    sliced = filtered[offset : offset + limit]
-    return {
-        "data": sliced,
-        "total": len(filtered),
-        "limit": limit,
-        "offset": offset,
-    }
+    """Read immutable audit events, including the filtered total."""
+    try:
+        query = get_db().table("audit_logs").select("*", count="exact").order("created_at", desc=True)
+        if event_type:
+            query = query.ilike("event_type", f"%{event_type}%")
+        if actor_id:
+            query = query.eq("actor_id", actor_id)
+        if actor_role and actor_role != "all":
+            query = query.eq("details->>actor_role", actor_role)
+        result = query.range(offset, offset + limit - 1).execute()
+        return {"data": result.data or [], "total": result.count, "limit": limit, "offset": offset}
+    except Exception as exc:
+        raise HTTPException(503, "Could not load the audit log") from exc
 
 
 @router.post("/api/admin/audit/{log_id}/undo")
-def undo_audit_log_action(
-    log_id: str,
-    user: dict = Depends(require_role("super_admin", "admin")),
-):
-    """Reverts an administrative or dispatch action shown in the audit log."""
-    target_log = next((l for l in _MOCK_AUDIT_LOGS if l.get("id") == log_id), None)
-    if not target_log:
-        raise HTTPException(status_code=404, detail=f"Audit log record {log_id} not found")
+def undo_audit_log_action(log_id: str, user: AuthenticatedUser = Depends(require_role("super_admin", "admin"))):
+    """Undo a recorded superadmin or copilot action and record the undo event in audit_logs."""
+    db = get_db()
+    try:
+        rows = db.table("audit_logs").select("*").eq("id", log_id).limit(1).execute().data or []
+    except Exception as exc:
+        raise HTTPException(404, "Audit log record not found") from exc
+    if not rows:
+        raise HTTPException(404, "Audit log record not found")
+    row = rows[0]
+    event_type = row.get("event_type") or ""
+    if event_type.endswith(".undo") or event_type == "audit.undo":
+        raise HTTPException(409, "Undo events cannot be undone again.")
 
-    if not target_log.get("reversible", True):
-        raise HTTPException(status_code=400, detail="This action cannot be automatically reverted")
+    details = row.get("details") if isinstance(row.get("details"), dict) else {}
+    revert_data = details.get("revert_data") if isinstance(details.get("revert_data"), dict) else {}
+    copilot_change_id = details.get("copilot_change_id") or revert_data.get("changeId")
 
-    if target_log.get("status") == "reverted":
-        return {
-            "success": True,
-            "message": f"Action {log_id} has already been reverted.",
-            "log": target_log,
-        }
+    try:
+        if copilot_change_id:
+            from copilot import engine
+            try:
+                engine.undo_change(copilot_change_id, force=True)
+            except Exception as exc:
+                status_code = getattr(exc, "status_code", 409)
+                detail = getattr(exc, "detail", str(exc) or "Could not undo Copilot change.")
+                raise HTTPException(status_code if 400 <= status_code < 500 else 409, detail) from exc
+        else:
+            rtype = revert_data.get("type")
+            prev = revert_data.get("previousData") or {}
+            if rtype == "globalPricing" and revert_data.get("previousValue") is not None:
+                col = "diagnostic_fee" if revert_data.get("key") == "diagnosticFee" else "standard_labor_rate"
+                db.table("global_settings").update({col: float(revert_data["previousValue"])}).eq("id", 1).execute()
+            elif rtype == "sparePart" and revert_data.get("sku") and revert_data.get("previousMarkup") is not None:
+                db.table("spare_parts_catalog").update({"markup_percentage": float(revert_data["previousMarkup"])}).eq("sku", revert_data["sku"]).execute()
+            elif rtype == "sparePartDelete" and prev.get("sku"):
+                db.table("spare_parts_catalog").insert({
+                    "sku": prev["sku"],
+                    "name": prev.get("name", "Component"),
+                    "category": prev.get("category", "General"),
+                    "supplier_cost": float(prev.get("cost") or prev.get("supplier_cost") or 0),
+                    "markup_percentage": float(prev.get("markup") or prev.get("markup_percentage") or 0),
+                    "is_active": prev.get("active", True),
+                }).execute()
+            elif rtype == "technicianUpdate" and revert_data.get("techCode") and prev:
+                db.table("technician_profiles").update({
+                    "full_name": prev.get("name") or prev.get("full_name"),
+                    "specialty": prev.get("specialty"),
+                    "zone": prev.get("zone"),
+                    "availability_status": (prev.get("status") or "available").lower(),
+                }).eq("employee_code", revert_data["techCode"]).execute()
+            elif rtype in ("customerUpdate", "customerStatus") and revert_data.get("customerId"):
+                patch = {}
+                if prev:
+                    for k, col in (("name", "full_name"), ("city", "city"), ("address", "address"), ("segment", "segment"), ("status", "status")):
+                        if prev.get(k) is not None:
+                            patch[col] = prev.get(k)
+                if revert_data.get("previousStatus") is not None:
+                    patch["status"] = revert_data["previousStatus"]
+                if revert_data.get("previousSegment") is not None:
+                    patch["segment"] = revert_data["previousSegment"]
+                if patch:
+                    db.table("customers").update(patch).eq("id", revert_data["customerId"]).execute()
+            elif rtype == "orderUpdate" and prev.get("raw_id"):
+                db.table("repair_requests").update({
+                    "status": (prev.get("status") or "pending").lower(),
+                }).eq("id", prev["raw_id"]).execute()
+            elif rtype == "chatMessageDelete" and revert_data.get("messageId"):
+                db.table("chat_messages").delete().eq("id", revert_data["messageId"]).execute()
+            elif not revert_data:
+                raise HTTPException(409, "This audit entry has no reversible snapshot.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(409, f"Could not revert this action: {exc}") from exc
 
-    # Mark log reverted
-    target_log["status"] = "reverted"
-    target_log["reverted_at"] = datetime.now(timezone.utc).isoformat()
-    revert_actor_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", "super_admin")
-    revert_actor_name = (
-        user.get("full_name") or user.get("name") or user.get("email") or "Super Admin"
-        if isinstance(user, dict)
-        else "Super Admin"
-    )
-    revert_actor_role = user.get("role", "super_admin") if isinstance(user, dict) else "super_admin"
-    target_log["reverted_by"] = revert_actor_name
-
-    # Create compensating revert record
-    revert_log = {
-        "id": f"audit-undo-{uuid.uuid4().hex[:6]}",
-        "actor_id": revert_actor_id,
-        "actor_name": revert_actor_name,
-        "actor_role": revert_actor_role,
-        "event_type": f"{target_log.get('event_type', 'action')}.undo",
-        "target": target_log.get("target", "System Record"),
-        "description": f"Undid [{log_id}] ({target_log.get('event_type')}): reverted by {revert_actor_name} - restored previous state",
-        "details": {
-            "undone_log_id": log_id,
-            "reverted_action": target_log.get("event_type"),
-            "reverted_by": revert_actor_name,
+    target_label = details.get("target") or event_type
+    undo_log_id = log_audit_event(
+        event_type="audit.undo",
+        actor_id=user.id,
+        details={
+            "target": target_label,
+            "details": f"Undid {event_type} ({log_id})",
+            "reverted_log_id": log_id,
+            "actor_role": user.roles[0] if user.roles else "super_admin",
+            "actor_name": user.email or "Super Admin",
+            "reversible": True,
+            "redo_data": {
+                "original_event_type": event_type,
+                "copilot_change_id": copilot_change_id,
+                "revert_data": revert_data,
+                "target": target_label,
+            },
         },
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "reversible": False,
-        "status": "applied",
-        "row_hash": secrets.token_hex(8),
-    }
-    _MOCK_AUDIT_LOGS.insert(0, revert_log)
+    )
+    return {"success": True, "log_id": log_id, "undo_log_id": undo_log_id}
 
-    return {
-        "success": True,
-        "message": f"Action {log_id} was successfully undone and reverted.",
-        "log": target_log,
-    }
+
+@router.post("/api/admin/audit/{log_id}/redo")
+def redo_audit_log_action(log_id: str, user: AuthenticatedUser = Depends(require_role("super_admin", "admin"))):
+    """Redo an undone action from its undo log record and record the redo event in audit_logs."""
+    db = get_db()
+    try:
+        rows = db.table("audit_logs").select("*").eq("id", log_id).limit(1).execute().data or []
+    except Exception as exc:
+        raise HTTPException(404, "Undo log record not found") from exc
+    if not rows:
+        raise HTTPException(404, "Undo log record not found")
+    row = rows[0]
+    event_type = row.get("event_type") or ""
+    if not (event_type.endswith(".undo") or event_type == "audit.undo"):
+        raise HTTPException(409, "Only undo records can be redone.")
+
+    details = row.get("details") if isinstance(row.get("details"), dict) else {}
+    redo_data = details.get("redo_data") if isinstance(details.get("redo_data"), dict) else {}
+    copilot_change_id = details.get("copilot_change_id") or redo_data.get("copilot_change_id") or details.get("reverted_change_id")
+    revert_data = redo_data.get("revert_data") if isinstance(redo_data.get("revert_data"), dict) else {}
+
+    try:
+        if copilot_change_id:
+            from copilot import engine
+            try:
+                engine.apply_change(copilot_change_id)
+            except Exception as exc:
+                status_code = getattr(exc, "status_code", 409)
+                detail = getattr(exc, "detail", str(exc) or "Could not redo Copilot change.")
+                raise HTTPException(status_code if 400 <= status_code < 500 else 409, detail) from exc
+        elif revert_data.get("type") == "chatMessageDelete" and revert_data.get("threadId") and revert_data.get("text"):
+            db.table("chat_messages").insert({
+                "thread_id": revert_data["threadId"],
+                "sender_id": user.id,
+                "sender_role": "super_admin",
+                "sender_name": "Admin Copilot",
+                "text": revert_data["text"],
+                "message_type": "text",
+            }).execute()
+        elif revert_data.get("type") == "globalPricing" and revert_data.get("newValue") is not None:
+            col = "diagnostic_fee" if revert_data.get("key") == "diagnosticFee" else "standard_labor_rate"
+            db.table("global_settings").update({col: float(revert_data["newValue"])}).eq("id", 1).execute()
+        elif revert_data.get("type") == "sparePart" and revert_data.get("sku") and revert_data.get("newMarkup") is not None:
+            db.table("spare_parts_catalog").update({"markup_percentage": float(revert_data["newMarkup"])}).eq("sku", revert_data["sku"]).execute()
+        elif revert_data.get("type") == "sparePartDelete" and (revert_data.get("previousData") or {}).get("sku"):
+            db.table("spare_parts_catalog").delete().eq("sku", revert_data["previousData"]["sku"]).execute()
+        elif not redo_data and not copilot_change_id:
+            raise HTTPException(409, "This undo entry has no redo snapshot.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(409, f"Could not redo this action: {exc}") from exc
+
+    target_label = details.get("target") or redo_data.get("target") or event_type
+    redo_log_id = log_audit_event(
+        event_type="audit.redo",
+        actor_id=user.id,
+        details={
+            "target": target_label,
+            "details": f"Redid {redo_data.get('original_event_type') or event_type} ({log_id})",
+            "redone_undo_log_id": log_id,
+            "actor_role": user.roles[0] if user.roles else "super_admin",
+            "actor_name": user.email or "Super Admin",
+            "reversible": False,
+        },
+    )
+    return {"success": True, "log_id": log_id, "redo_log_id": redo_log_id}
 
 
 @router.get("/api/admin/audit/export")
@@ -302,20 +270,7 @@ def export_audit_logs_csv(
     user: dict = Depends(require_role("super_admin", "admin", "executive")),
 ):
     """Export audit trail records as downloadable CSV."""
-    is_test = "pytest" in sys.modules or os.environ.get("ENV") == "test"
-    db = get_db()
-    records = _MOCK_AUDIT_LOGS
-
-    if db is not None and not is_test:
-        try:
-            query = db.table("audit_logs").select("*").order("created_at", desc=True).limit(5000)
-            if event_type:
-                query = query.ilike("event_type", f"%{event_type}%")
-            res = query.execute()
-            if res.data:
-                records = res.data
-        except Exception:
-            pass
+    records = list_audit_logs(limit=5000, offset=0, event_type=event_type, user=user)["data"]
 
     output = io.StringIO()
     writer = csv.writer(output)

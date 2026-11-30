@@ -1,21 +1,48 @@
 """Pydantic schemas for Smart Orders management."""
 
-from typing import Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, Optional
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from models.auth import validate_no_sqli
 
 
-class OrderCreate(BaseModel):
-    booking_number: Optional[str] = Field(None, description="Custom booking code, e.g. ORD-101 or CH-101")
-    appliance: Optional[str] = Field("Home Appliance", description="Appliance brand and model")
-    issue: Optional[str] = Field("Service Order", description="Customer reported fault or issue title")
-    urgency: str = Field("NORMAL", pattern="^(LOW|NORMAL|HIGH|EMERGENCY|low|normal|high|emergency)$")
-    status: str = Field("PENDING", pattern="^(PENDING|DISPATCHED|IN_PROGRESS|COMPLETED|CANCELLED|pending|dispatched|in_progress|completed|cancelled)$")
-    customer_id: Optional[str] = None
-    appliance_id: Optional[str] = None
+Urgency = Annotated[str, Field(pattern="(?i)^(low|normal|high|urgent|emergency|critical)$")]
+OrderStatus = Annotated[str, Field(pattern="(?i)^(pending|dispatched|in_progress|on_job|in_transit|completed|cancelled|offered|arrived|diagnosing|quoted|closed|scheduled|on_the_way|awaiting_assignment)$")]
 
 
 class OrderUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    customer: Optional[str] = None
+    customer_id: Optional[UUID] = None
+    appliance: Optional[str] = None
+    appliance_id: Optional[UUID] = None
+    service_address_id: Optional[UUID] = None
+    location: Optional[str] = None
     issue: Optional[str] = None
-    urgency: Optional[str] = Field(None, pattern="^(LOW|NORMAL|HIGH|EMERGENCY|low|normal|high|emergency)$")
-    status: Optional[str] = Field(None, pattern="^(PENDING|DISPATCHED|IN_PROGRESS|COMPLETED|CANCELLED|pending|dispatched|in_progress|completed|cancelled)$")
-    assignedTech: Optional[str] = None
+    urgency: Optional[Urgency] = None
+    status: Optional[OrderStatus] = None
+    routeMode: Optional[str] = None
+    dispatchNotes: Optional[str] = None
+    cancellationReason: Optional[str] = None
+    reserveVanParts: Optional[bool] = None
+    priority: Optional[str] = None
+    cost: Optional[str | float] = None
+    aiEstimate: Optional[float] = Field(None, ge=0)
+    assigned_tech: Optional[str] = Field(None, alias="assignedTech")
+    matchedTech: Optional[str] = None
+    matchedTechCode: Optional[str] = None
+    matchedTechZone: Optional[str] = None
+    partsStock: Optional[str] = None
+
+    @field_validator("*", mode="before", check_fields=False)
+    @classmethod
+    def check_fields_sqli(cls, v):
+        return validate_no_sqli(v)
+
+
+class OrderCreate(OrderUpdate):
+    booking_number: Optional[str] = Field(None, max_length=120)
+    appliance: Optional[str] = "Home Appliance"
+    issue: Optional[str] = "Service Order"
+    urgency: Urgency = "NORMAL"
+    status: OrderStatus = "PENDING"

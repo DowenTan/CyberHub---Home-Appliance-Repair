@@ -299,7 +299,7 @@ export default function ExecutiveReportModal({ isOpen, onClose }) {
 
             {/* Document Footer */}
             <div style={{ marginTop: '24px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10.5px', color: '#64748b' }}>
-              <span>CyberHub Telemetry Intelligence · Confidential Executive Report</span>
+              <span>CyberHub Operations · Confidential Executive Report</span>
               <span>Generated {report.generated_at}</span>
             </div>
           </div>

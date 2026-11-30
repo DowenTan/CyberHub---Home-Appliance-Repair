@@ -1,66 +1,14 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
 
-/**
- * Customer Chat Subpage Component.
- * Enables support agents and dispatchers to communicate directly with customers via live chat / WhatsApp Bridge.
- * Zero emojis - pure SVG icons only.
- */
-
-const SEEDED_CUSTOMER_THREADS = {
-  'ORD-501': [
-    {
-      id: 'm1',
-      sender: 'customer',
-      senderName: 'Tan Kia Yu',
-      text: 'Hi CyberHub support, my Samsung fridge stopped cooling properly this morning. Food in the freezer is starting to defrost.',
-      timestamp: '09:15 AM',
-    },
-    {
-      id: 'm2',
-      sender: 'agent',
-      senderName: 'Support Desk (Afiq)',
-      text: 'Good morning Tan Kia Yu! We have received your emergency booking #ORD-501. Lead technician Satou Kenji is assigned and scheduled for arrival at 11:30 AM.',
-      timestamp: '09:18 AM',
-    },
-    {
-      id: 'm3',
-      sender: 'system',
-      text: 'Order #ORD-501 matched with Satou Kenji (CIDB Level 3 Inverter Specialist). Van stocked with thermal fuse and defrost sensors.',
-      timestamp: '09:20 AM',
-    },
-    {
-      id: 'm4',
-      sender: 'customer',
-      senderName: 'Tan Kia Yu',
-      text: 'Great, thank you! Could you remind him to bring the gate pass registration for Guardhouse A?',
-      timestamp: '09:24 AM',
-    },
-    {
-      id: 'm5',
-      sender: 'agent',
-      senderName: 'Support Desk (Afiq)',
-      text: 'Noted! I have updated the technician route notes with Guardhouse A instructions. Satou will call when 10 minutes away.',
-      timestamp: '09:26 AM',
-    },
-  ],
-  'ORD-502': [
-    {
-      id: 'm1',
-      sender: 'customer',
-      senderName: 'Lee Wei Kang',
-      text: 'Hello, water is leaking from my living room air conditioner indoor unit.',
-      timestamp: '10:05 AM',
-    },
-    {
-      id: 'm2',
-      sender: 'agent',
-      senderName: 'Support Desk (Afiq)',
-      text: 'Hello Lee! Our AC specialist Ahmad Razif is currently completing a nearby job in Cheras and will proceed to your residence next.',
-      timestamp: '10:08 AM',
-    },
-  ],
-};
+import { chatTime, chatReadTime, useChatInbox, useSharedChat } from '../hooks/useSharedChat.js';
+import ChatAttachmentMenu from './ChatAttachmentMenu.jsx';
+import ChatCopilotBanner, { useChatCopilotCommand } from './ChatCopilotBanner.jsx';
+import DocumentPreviewModal from './DocumentPreviewModal.jsx';
+import ChatAssistStrip from './ChatAssistStrip.jsx';
+import { usePresenceStore } from '../store/usePresenceStore.js';
+import { getRoleAvatarStyle } from '../lib/avatarRoleBorder.js';
+import RoleAvatarBadge from './RoleAvatarBadge.jsx';
 
 const QUICK_CUSTOMER_TEMPLATES = [
   'Technician is en route to your location (ETA ~15 mins).',
@@ -70,156 +18,77 @@ const QUICK_CUSTOMER_TEMPLATES = [
   'Your 90-day parts and labor warranty certificate has been generated.',
 ];
 
-export default function CustomerChatSubpage({ onSelectOrder }) {
-  const orders = useDashboardStore((state) => state.orders || []);
-  const [customerThreads, setCustomerThreads] = useState(SEEDED_CUSTOMER_THREADS);
-  const [selectedOrderId, setSelectedOrderId] = useState('ORD-501');
+export default function CustomerChatSubpage() {
+  const orders = useDashboardStore((state) => state.orders);
+  const customers = useDashboardStore((state) => state.customers);
+  const isOnline = usePresenceStore((state) => state.isOnline);
+  usePresenceStore((state) => state.onlineUserIds);
+  usePresenceStore((state) => state.onlineEmails);
+  const { threads, error: inboxError } = useChatInbox();
+  const [selected, setSelected] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'completed'
-  const [inputText, setInputText] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [editingMsgId, setEditingMsgId] = useState(null);
+  const [editingMsgText, setEditingMsgText] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Derive unique customer conversation list from orders and seeded conversations
   const customerList = useMemo(() => {
-    const list = [...orders];
-    if (!list.some((o) => o.id === 'ORD-501')) {
-      list.unshift({
-        id: 'ORD-501',
-        customer: 'Tan Kia Yu',
-        phone: '+6012-3849102',
-        location: 'Mont Kiara, KL',
-        appliance: 'Samsung RT38K5562SL',
-        status: 'ASSIGNED',
-        matchedTech: 'Satou Kenji',
-        assignedTech: 'Satou Kenji',
-      });
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    const records = new Map();
+    function entry(threadId) {
+      if (!records.has(threadId)) records.set(threadId, { threadId, orders: [] });
+      return records.get(threadId);
     }
-
-    return list
-      .map((ord) => {
-        const thread = customerThreads[ord.id] || [];
-        const lastMsg = thread[thread.length - 1];
-        return {
-          orderId: ord.id,
-          customerName: ord.customer || 'Customer',
-          phone: ord.phone || '+6012-3456789',
-          location: ord.location || 'Klang Valley',
-          appliance: ord.appliance || 'Home Appliance',
-          orderStatus: ord.status || 'PENDING',
-          assignedTech: ord.matchedTech || ord.assignedTech || 'Satou Kenji',
-          lastMessage: lastMsg?.text || 'Order placed. Awaiting initial chat.',
-          lastTime: lastMsg?.timestamp || 'Today',
-          unreadCount: thread.length > 0 && thread[thread.length - 1].sender === 'customer' ? 1 : 0,
-        };
-      })
-      .filter((c) => {
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchName = c.customerName.toLowerCase().includes(q);
-          const matchId = c.orderId.toLowerCase().includes(q);
-          const matchApp = c.appliance.toLowerCase().includes(q);
-          const matchPhone = c.phone.toLowerCase().includes(q);
-          if (!matchName && !matchId && !matchApp && !matchPhone) return false;
-        }
-        if (statusFilter === 'active') return c.orderStatus !== 'COMPLETED' && c.orderStatus !== 'CANCELLED';
-        if (statusFilter === 'completed') return c.orderStatus === 'COMPLETED';
-        return true;
-      });
-  }, [orders, customerThreads, searchQuery, statusFilter]);
-
-  const activeCustomer = useMemo(() => {
-    return customerList.find((c) => c.orderId === selectedOrderId) || customerList[0];
-  }, [customerList, selectedOrderId]);
-
-  const activeThread = useMemo(() => {
-    return customerThreads[activeCustomer?.orderId] || [];
-  }, [customerThreads, activeCustomer]);
-
-  // Synchronize with backend live chat messages if available
-  useEffect(() => {
-    if (!activeCustomer?.orderId) return;
-    const orderId = activeCustomer.orderId;
-    let isCancelled = false;
-
-    fetch(`/api/chat/messages?thread_id=order:${orderId}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isCancelled && data && Array.isArray(data.messages) && data.messages.length > 0) {
-          const apiMessages = data.messages.map((m) => ({
-            id: m.id || `m_${Math.random().toString(36).slice(2, 7)}`,
-            sender: m.sender_role === 'customer' ? 'customer' : (m.sender_role === 'system' ? 'system' : 'agent'),
-            senderName: m.sender_name || (m.sender_role === 'customer' ? 'Customer' : 'Support Desk'),
-            text: m.text,
-            timestamp: m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Today',
-          }));
-
-          setCustomerThreads((prev) => {
-            const existing = prev[orderId] || [];
-            // Merge deduplicating by text/id
-            const existingIds = new Set(existing.map((e) => e.id));
-            const newToAdd = apiMessages.filter((m) => !existingIds.has(m.id));
-            if (newToAdd.length === 0) return prev;
-            return {
-              ...prev,
-              [orderId]: [...existing, ...newToAdd],
-            };
-          });
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [activeCustomer?.orderId]);
-
-  useEffect(() => {
-    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    for (const summary of threads) {
+      if (/^(client|order):/.test(summary.thread_id)) entry(summary.thread_id).summary = summary;
     }
-  }, [activeThread]);
-
+    for (const customer of customers) {
+      const id = [customer.user_id, customer.raw_id, customer.id].find((value) => uuid.test(value));
+      if (id) entry(`client:${id.toLowerCase()}`).customer = customer;
+    }
+    for (const order of orders) {
+      if (uuid.test(order.customer_id)) entry(`client:${order.customer_id.toLowerCase()}`).orders.push(order);
+      records.get(`order:${order.id}`)?.orders.push(order);
+    }
+    const search = searchQuery.trim().toLowerCase();
+    return [...records.values()].filter((item) => {
+      const completed = item.orders.some((o) => o.status === 'COMPLETED');
+      const active = !item.orders.length || item.orders.some((o) => !['COMPLETED', 'CANCELLED'].includes(o.status));
+      if (statusFilter === 'completed' && !completed || statusFilter === 'active' && !active) return false;
+      return !search || [item.threadId, item.summary?.participant_name, item.customer?.name, item.customer?.phone,
+        ...item.orders.flatMap((o) => [o.id, o.customer, o.phone, o.appliance])].some((v) => String(v || '').toLowerCase().includes(search));
+    }).map(({ threadId, customer, orders: linkedOrders, summary }) => {
+      const order = linkedOrders[0];
+      const legacy = threadId.startsWith('order:');
+      return {
+        threadId,
+        customerName: customer?.name || summary?.participant_name || order?.customer || (legacy ? threadId.slice(6) : `Customer ${threadId.slice(7, 15)}`),
+        description: legacy ? `Order history / ${threadId.slice(6)}` : ['Mobile app', ...linkedOrders.map((o) => o.id)].join(' / '),
+        location: customer?.city || order?.location || '', orderStatus: order?.status || '',
+        lastMessage: summary?.last_message || '', lastTime: chatTime(summary?.last_message_time),
+      };
+    });
+  }, [orders, customers, threads, statusFilter, searchQuery]);
+  const activeCustomer = customerList.find((entry) => entry.threadId === selected) || customerList[0];
+  useEffect(() => {
+    if (activeCustomer && !selected) setSelected(activeCustomer.threadId);
+  }, [activeCustomer, selected]);
+  const chat = useSharedChat(activeCustomer?.threadId);
+  const copilot = useChatCopilotCommand({ threadId: activeCustomer?.threadId, participantName: activeCustomer?.customerName });
+  const { draft: inputText, setDraft: setInputText } = chat;
+  const activeThread = chat.messages;
   const handleSend = () => {
-    if (!inputText.trim() || !activeCustomer) return;
-    const trimmed = inputText.trim();
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    const newMsg = {
-      id: `m_${Date.now()}`,
-      sender: 'agent',
-      senderName: 'Support Desk',
-      text: trimmed,
-      timestamp: timeStr,
-    };
-
-    setCustomerThreads((prev) => ({
-      ...prev,
-      [activeCustomer.orderId]: [...(prev[activeCustomer.orderId] || []), newMsg],
-    }));
-
-    // Post to backend live chat router
-    try {
-      fetch('/api/chat/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          thread_id: `order:${activeCustomer.orderId}`,
-          repair_request_id: activeCustomer.orderId,
-          sender_id: 'superadmin',
-          sender_role: 'super_admin',
-          sender_name: 'Support Desk (Superadmin)',
-          text: trimmed,
-          message_type: 'text',
-        }),
-      }).catch(() => {});
-    } catch {
-      // Safe fallback
+    if (copilot.isSuperAdmin && inputText.trim().startsWith('/')) {
+      const cmd = inputText;
+      setInputText('');
+      void copilot.runSlashCommand(cmd);
+      return;
     }
-
-    setInputText('');
+    void chat.send();
   };
+  useEffect(() => { messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [activeThread]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -268,7 +137,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                 fontWeight: 600,
               }}
             >
-              Bridge Online
+              Shared inbox
             </span>
           </div>
 
@@ -322,14 +191,15 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
           </div>
         </div>
 
+        {inboxError && <p role="alert">{inboxError.message}</p>}
         {/* Customer Threads List */}
         <div style={{ overflowY: 'auto', flex: 1 }}>
           {customerList.map((c) => {
-            const isSelected = c.orderId === activeCustomer?.orderId;
+            const isSelected = c.threadId === activeCustomer?.threadId;
             return (
               <div
-                key={c.orderId}
-                onClick={() => setSelectedOrderId(c.orderId)}
+                key={c.threadId}
+                onClick={() => setSelected(c.threadId)}
                 style={{
                   padding: '10px 14px',
                   borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
@@ -340,14 +210,23 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                  <strong style={{ fontSize: '12.5px', color: isSelected ? '#ff7300' : '#fff' }}>
+                  <strong style={{ fontSize: '12.5px', color: isSelected ? '#ff7300' : '#fff', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        background: isOnline({ userId: c.threadId?.replace('client:', '') }) ? '#2ed573' : '#64748b',
+                        display: 'inline-block',
+                      }}
+                    />
                     {c.customerName}
                   </strong>
                   <span style={{ fontSize: '10px', color: '#9ca3af' }}>{c.lastTime}</span>
                 </div>
 
                 <div style={{ fontSize: '11px', color: '#38bdf8', marginBottom: '2px' }}>
-                  #{c.orderId} · {c.appliance}
+                  {c.description}
                 </div>
 
                 <div
@@ -388,17 +267,31 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                     width: '36px',
                     height: '36px',
                     borderRadius: '50%',
-                    background: 'rgba(56, 189, 248, 0.15)',
-                    border: '1.5px solid #38bdf8',
+                    background: 'rgba(46, 213, 115, 0.15)',
+                    ...getRoleAvatarStyle('customer'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#38bdf8',
+                    color: '#2ed573',
                     fontWeight: 700,
                     fontSize: '14px',
+                    position: 'relative',
                   }}
                 >
                   {activeCustomer.customerName.charAt(0)}
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: 0,
+                      right: 0,
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '50%',
+                      background: isOnline({ userId: activeCustomer.threadId?.replace('client:', '') }) ? '#2ed573' : '#64748b',
+                      border: '1.5px solid #051340',
+                    }}
+                  />
+                  <RoleAvatarBadge role="customer" size={14} />
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -416,11 +309,11 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                         fontWeight: 600,
                       }}
                     >
-                      WhatsApp Active
+                      Support chat
                     </span>
                   </div>
                   <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px' }}>
-                    #{activeCustomer.orderId} · {activeCustomer.appliance} · Tech: <strong style={{ color: '#fff' }}>{activeCustomer.assignedTech}</strong>
+                    {activeCustomer.description}
                   </div>
                 </div>
               </div>
@@ -437,11 +330,11 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
             <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {activeThread.length === 0 ? (
                 <div style={{ textAlign: 'center', color: '#9ca3af', margin: 'auto', fontSize: '12px' }}>
-                  No messages yet for this customer order. Send a message below to start coordination.
+                  No messages yet. Send a message to start the conversation.
                 </div>
               ) : (
                 activeThread.map((msg) => {
-                  if (msg.sender === 'system') {
+                  if (msg.sender_role === 'system') {
                     return (
                       <div key={msg.id} style={{ textAlign: 'center', margin: '6px 0' }}>
                         <span
@@ -460,7 +353,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                     );
                   }
 
-                  const isAgent = msg.sender === 'agent';
+                  const isAgent = !['customer', 'technician'].includes(msg.sender_role);
                   return (
                     <div
                       key={msg.id}
@@ -473,7 +366,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                       }}
                     >
                       <div style={{ fontSize: '10px', color: '#9ca3af', marginBottom: '2px', padding: '0 4px' }}>
-                        {msg.senderName} · {msg.timestamp}
+                        {msg.sender_name} · {chatTime(msg.created_at)}
                       </div>
                       <div
                         style={{
@@ -486,8 +379,94 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                           boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
                         }}
                       >
-                        {msg.text}
+                        {msg.attachment_url && /^https:\/\//i.test(msg.attachment_url) && (
+                          <div style={{ marginBottom: msg.message_type === 'photo' && msg.text?.trim() ? '6px' : 0 }}>
+                            {msg.message_type === 'photo' || msg.message_type === 'gif' ? (
+                              <img
+                                src={msg.attachment_url}
+                                alt="Attachment"
+                                onClick={() => setPreviewDoc({ name: msg.text || 'Image', url: msg.attachment_url, type: 'image' })}
+                                title="Click to preview & zoom"
+                                style={{ maxWidth: '100%', maxHeight: '200px', borderRadius: '8px', display: 'block', cursor: 'pointer' }}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDoc({ name: msg.text || 'Document', url: msg.attachment_url, type: 'document' })}
+                                style={{
+                                  background: 'rgba(0, 0, 0, 0.25)',
+                                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                                  borderRadius: '6px',
+                                  padding: '5px 10px',
+                                  color: '#e0f2fe',
+                                  textDecoration: 'underline',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                📄 {msg.text || 'Open document'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {editingMsgId === msg.id ? (
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
+                            <input
+                              type="text"
+                              className="ch-input"
+                              value={editingMsgText}
+                              onChange={(e) => setEditingMsgText(e.target.value)}
+                              style={{ fontSize: '12px', padding: '4px 8px', minWidth: '170px', color: '#fff' }}
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              className="btn-small primary"
+                              onClick={async () => {
+                                if (editingMsgText.trim()) {
+                                  await chat.editMessage(msg.id, editingMsgText);
+                                }
+                                setEditingMsgId(null);
+                              }}
+                            >
+                              Save
+                            </button>
+                            <button type="button" className="btn-small outline" onClick={() => setEditingMsgId(null)}>
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          (!msg.attachment_url || msg.message_type === 'photo') && msg.text
+                        )}
                       </div>
+                      {isAgent && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', padding: '0 4px' }}>
+                          <span style={{ fontSize: '10px', color: msg.is_read ? '#38bdf8' : '#94a3b8' }}>
+                            {msg.is_read ? `✓✓ Read at ${chatReadTime(msg.read_at || msg.created_at)}` : '✓✓ Delivered'}
+                          </span>
+                          <button
+                            type="button"
+                            title="Edit message"
+                            aria-label="Edit message"
+                            onClick={() => {
+                              setEditingMsgId(msg.id);
+                              setEditingMsgText(msg.text || '');
+                            }}
+                            style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '11px', padding: 0 }}
+                          >
+                            ✎
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete message"
+                            aria-label="Delete message"
+                            onClick={() => void chat.deleteMessage(msg.id)}
+                            style={{ background: 'transparent', border: 'none', color: '#ff6b81', cursor: 'pointer', fontSize: '11px', padding: 0 }}
+                          >
+                            🗑
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -495,6 +474,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
               <div ref={messagesEndRef} />
             </div>
 
+            {chat.error && <p role="alert">{chat.error}</p>}
             {/* Quick Template Chips */}
             <div
               style={{
@@ -530,6 +510,22 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
               ))}
             </div>
 
+            <ChatCopilotBanner
+              result={copilot.copilotResult}
+              running={copilot.copilotRunning}
+              onApply={copilot.applyProposal}
+              onRedo={copilot.runSlashCommand}
+              onDismiss={copilot.clearCopilotResult}
+            />
+
+            <ChatAssistStrip
+              threadId={activeCustomer?.threadId}
+              messages={chat.messages}
+              onApplyDraft={(draft) => setInputText(draft)}
+              onOpenOrder={(act) => window.dispatchEvent(new CustomEvent('cyberhub:ask-copilot', { detail: { prompt: `Create order for ${act.appliance}: ${act.issue}` } }))}
+              onAskCopilot={(prompt) => window.dispatchEvent(new CustomEvent('cyberhub:ask-copilot', { detail: { prompt } }))}
+            />
+
             {/* Message Input Box */}
             <div
               style={{
@@ -541,6 +537,11 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                 alignItems: 'center',
               }}
             >
+              <ChatAttachmentMenu
+                onAttach={chat.send}
+                onInsertEmoji={(emoji) => setInputText(`${inputText}${emoji}`)}
+                threadId={activeCustomer?.threadId}
+              />
               <input
                 ref={inputRef}
                 type="text"
@@ -548,7 +549,9 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={`Reply to ${activeCustomer.customerName} via WhatsApp Bridge...`}
+                placeholder={copilot.isSuperAdmin
+                  ? `Reply to ${activeCustomer.customerName} or type /command for Copilot...`
+                  : `Reply to ${activeCustomer.customerName}...`}
                 style={{ flex: 1, fontSize: '12.5px', padding: '10px 14px', height: '42px' }}
               />
 
@@ -556,7 +559,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
                 type="button"
                 className="ch-btn ch-btn-primary"
                 onClick={handleSend}
-                disabled={!inputText.trim()}
+                disabled={!inputText.trim() || chat.sending}
                 style={{
                   height: '42px',
                   padding: '0 18px',
@@ -585,6 +588,7 @@ export default function CustomerChatSubpage({ onSelectOrder }) {
           </div>
         )}
       </div>
+      <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { formatRM } from '../../lib/diagnosticsFormatters.js';
+import { getDispatchRecommendations } from '../../lib/api.js';
 
 export default function DiagnosticsActions({
   assessment,
@@ -46,6 +47,26 @@ export default function DiagnosticsActions({
   );
   const [repricePreview, setRepricePreview] = useState(null);
   const [isRepricing, setIsRepricing] = useState(false);
+  const [dispatchRecs, setDispatchRecs] = useState(null);
+  const [dispatchError, setDispatchError] = useState('');
+  const [isRecommending, setIsRecommending] = useState(false);
+
+  const handleRecommendTechnician = async () => {
+    if (!assessment?.repair_request_id) {
+      setDispatchError('No linked repair request ID for dispatch recommendation.');
+      return;
+    }
+    setIsRecommending(true);
+    setDispatchError('');
+    try {
+      const res = await getDispatchRecommendations(assessment.repair_request_id, 3);
+      setDispatchRecs(res?.candidates || []);
+    } catch (err) {
+      setDispatchError(err.message || 'Could not load technician recommendations.');
+    } finally {
+      setIsRecommending(false);
+    }
+  };
 
   if (!assessment) {
     return (
@@ -295,14 +316,33 @@ export default function DiagnosticsActions({
           </div>
         )}
 
-        {/* Integration Point for Smart Dispatch (B1) */}
+        {/* Integration Point for Smart Dispatch */}
         <button
           type="button"
           className="ch-btn-secondary btn-block"
-          onClick={() => alert(`Smart Dispatch Integration (B1):\nAssigned to technician dispatch queue for ${assessment.appliance_category || 'appliance'}.`)}
+          disabled={isRecommending}
+          onClick={handleRecommendTechnician}
         >
-          <FontAwesomeIcon icon={faUserGear} /> Recommend Technician (B1)
+          <FontAwesomeIcon icon={faUserGear} /> {isRecommending ? 'Finding Technicians...' : 'Recommend Technician'}
         </button>
+        {dispatchError && (
+          <div style={{ color: '#ff4757', fontSize: '12px', marginTop: '6px' }} role="alert">
+            {dispatchError}
+          </div>
+        )}
+        {Array.isArray(dispatchRecs) && (
+          <div style={{ marginTop: '8px', fontSize: '12px' }}>
+            {dispatchRecs.length === 0 ? (
+              <p className="diag-empty-text">No matching dispatchable technicians found.</p>
+            ) : (
+              dispatchRecs.map((c) => (
+                <div key={c.employee_code} style={{ padding: '4px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <strong>{c.full_name}</strong> ({c.employee_code}) · {Math.round((c.score || 0) * 100)}%
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Ground Truth Feedback Loop */}

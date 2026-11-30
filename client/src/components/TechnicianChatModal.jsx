@@ -1,3 +1,4 @@
+import { technicianMessage, useSharedChat } from '../hooks/useSharedChat.js';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ChatAttachmentMenu from './ChatAttachmentMenu.jsx';
@@ -16,19 +17,11 @@ export default function TechnicianChatModal() {
   const {
     isOpen,
     activeTech,
-    showCipherView,
-    isTyping,
-    threads,
     closeChat,
-    toggleCipherView,
-    sendMessage,
     openChatWithTech,
-    startCall,
-    clearThread,
   } = useTechChatStore();
 
   const allTechnicians = useDashboardStore((state) => state.technicians || []);
-  const [inputText, setInputText] = useState('');
   const [showTechDropdown, setShowTechDropdown] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -192,15 +185,18 @@ export default function TechnicianChatModal() {
     navigate('/chats', { state: { selectedTechCode: activeCode } });
   };
 
-  const activeCode = activeTech?.code || 'T-001';
-  const currentMessages = useMemo(() => threads[activeCode] || [], [threads, activeCode]);
+  const activeCode = activeTech?.code;
+  const visible = isOpen && activeCode && !location.pathname.startsWith('/chats');
+  const chat = useSharedChat(visible ? `tech:${activeCode}` : null);
+  const { draft: inputText, setDraft: setInputText } = chat;
+  const currentMessages = useMemo(() => chat.messages.map(technicianMessage), [chat.messages]);
 
   // Scroll to bottom when messages or typing changes
   useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
     }
-  }, [currentMessages, isTyping, isOpen]);
+  }, [currentMessages, isOpen]);
 
   // Focus input when modal opens
   useEffect(() => {
@@ -212,11 +208,7 @@ export default function TechnicianChatModal() {
   // Remove tech-chat-modal-wrapper on /chats page or when closed
   if (!isOpen || !activeTech || location.pathname.startsWith('/chats')) return null;
 
-  const handleSend = () => {
-    if (!inputText.trim()) return;
-    sendMessage(activeCode, inputText);
-    setInputText('');
-  };
+  const handleSend = () => void chat.send();
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -314,11 +306,11 @@ export default function TechnicianChatModal() {
                 width: '10px',
                 height: '10px',
                 borderRadius: '50%',
-                background: (activeTech.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502',
+                background: (activeTech.status || 'UNKNOWN').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502',
                 border: '2px solid #020b27',
                 boxShadow: '0 0 8px #2ed573',
               }}
-              title="Online Status"
+              title="Availability"
             />
           </div>
 
@@ -344,8 +336,8 @@ export default function TechnicianChatModal() {
             <div style={{ fontSize: '11px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span>{activeTech.zone}</span>
               <span>•</span>
-              <span style={{ color: (activeTech.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502', fontWeight: 600 }}>
-                {(activeTech.status || 'AVAILABLE').toUpperCase()}
+              <span style={{ color: (activeTech.status || 'UNKNOWN').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502', fontWeight: 600 }}>
+                {(activeTech.status || 'UNKNOWN').toUpperCase()}
               </span>
             </div>
           </div>
@@ -353,57 +345,6 @@ export default function TechnicianChatModal() {
 
         {/* Right header buttons (Call, Video, Switch Tech, Cipher, Close) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-          {/* Voice Call Button (SVG Icon) */}
-          <button
-            type="button"
-            className="btn-small outline"
-            onClick={() => startCall(activeTech, 'audio')}
-            title="Start Encrypted Voice Call"
-            style={{
-              padding: '4px 8px',
-              fontSize: '11px',
-              color: '#2ed573',
-              borderColor: 'rgba(46, 213, 115, 0.45)',
-              background: 'rgba(46, 213, 115, 0.1)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontWeight: 600,
-            }}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-            </svg>
-            <span>Call</span>
-          </button>
-
-          {/* Video Call Button (SVG Icon) */}
-          <button
-            type="button"
-            className="btn-small outline"
-            onClick={() => startCall(activeTech, 'video')}
-            title="Start Encrypted Video Call"
-            style={{
-              padding: '4px 8px',
-              fontSize: '11px',
-              color: '#38bdf8',
-              borderColor: 'rgba(56, 189, 248, 0.45)',
-              background: 'rgba(56, 189, 248, 0.1)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontWeight: 600,
-            }}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="23 7 16 12 23 17 23 7" />
-              <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-            </svg>
-            <span>Video</span>
-          </button>
-
           {/* Switch technician dropdown */}
           <div style={{ position: 'relative' }}>
             <button
@@ -556,7 +497,7 @@ export default function TechnicianChatModal() {
         </div>
       </div>
 
-      {/* 2. E2EE ENCRYPTED SECURITY RIBBON */}
+      {/* Conversation status */}
       <div
         style={{
           background: 'rgba(5, 19, 64, 0.85)',
@@ -569,30 +510,8 @@ export default function TechnicianChatModal() {
           color: '#cbd5e1',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontWeight: 600, color: '#2ed573' }}>[E2EE] AES-256-GCM Encrypted</span>
-          <span style={{ color: '#64748b' }}>•</span>
-          <span style={{ color: '#94a3b8' }}>ECDH-P384 Session</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (window.confirm(`Clear chat history with ${activeTech.name}?`)) {
-              clearThread(activeCode);
-            }
-          }}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: '#ef4444',
-            fontSize: '10px',
-            cursor: 'pointer',
-            padding: 0,
-            textDecoration: 'underline',
-          }}
-        >
-          Reset Session
-        </button>
+        <span>Shared dispatch conversation</span>
+        {chat.error && <span role="alert">{chat.error}</span>}
       </div>
 
       {/* 3. MESSAGES SCROLL AREA */}
@@ -695,7 +614,7 @@ export default function TechnicianChatModal() {
                   }}
                 >
                   <span style={{ fontWeight: 600, color: isDispatcher ? '#ff7300' : '#38bdf8' }}>
-                    {isDispatcher ? 'Dispatcher (You)' : activeTech.name}
+                    {msg.senderName || (isDispatcher ? 'Dispatch' : activeTech.name)}
                   </span>
                   <span>•</span>
                   <span>{msg.timestamp}</span>
@@ -776,52 +695,18 @@ export default function TechnicianChatModal() {
                     </div>
                   )}
 
-                  {showCipherView ? (
-                    <div style={{ fontFamily: 'monospace', fontSize: '11px', color: '#2ed573' }}>
-                      <div style={{ color: '#94a3b8', fontSize: '9.5px', marginBottom: '2px' }}>
-                        CIPHERTEXT [{msg.cipherSuite || 'AES-256-GCM'}]:
-                      </div>
-                      {msg.ciphertext || 'AES256GCM:ENCRYPTED_STREAM_PAYLOAD'}
-                    </div>
-                  ) : (
-                    msg.text
-                  )}
+                  {msg.text}
                 </div>
 
                 {/* Delivery checkmarks */}
                 {isDispatcher && (
                   <div style={{ fontSize: '9.5px', color: '#2ed573', marginTop: '2px' }}>
-                    ✓✓ Delivered
+                    ✓✓ Sent
                   </div>
                 )}
               </div>
             );
           })
-        )}
-
-        {/* Typing indicator */}
-        {isTyping && (
-          <div
-            style={{
-              alignSelf: 'flex-start',
-              background: 'rgba(14, 42, 117, 0.65)',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
-              borderRadius: '12px',
-              padding: '6px 12px',
-              fontSize: '11px',
-              color: '#38bdf8',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <span>{activeTech.name} is typing response...</span>
-            <span style={{ display: 'inline-flex', gap: '2px' }}>
-              <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-              <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-              <span className="typing-dot" style={{ width: '4px', height: '4px', background: '#38bdf8', borderRadius: '50%' }} />
-            </span>
-          </div>
         )}
 
         <div ref={messagesEndRef} />
@@ -893,7 +778,7 @@ export default function TechnicianChatModal() {
       >
         {/* Attach Job Photo / Schematic Upward Dropdown */}
         <ChatAttachmentMenu
-          onAttach={(att) => sendMessage(activeCode, '', 'text', att)}
+          onAttach={chat.send}
         />
 
         <input
@@ -901,7 +786,8 @@ export default function TechnicianChatModal() {
           type="text"
           className="ch-input"
           placeholder={`Type message to ${activeTech.name}...`}
-          value={inputText}
+          maxLength={8000}
+                  value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onKeyDown={handleKeyDown}
           style={{
@@ -918,7 +804,7 @@ export default function TechnicianChatModal() {
         <button
           type="button"
           onClick={handleSend}
-          disabled={!inputText.trim()}
+          disabled={!inputText.trim() || chat.sending}
           style={{
             background: inputText.trim()
               ? 'linear-gradient(135deg, #ff7300, #e65c00)'

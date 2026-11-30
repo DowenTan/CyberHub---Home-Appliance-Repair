@@ -5,6 +5,14 @@ import TechnicianChatModal from '../../components/TechnicianChatModal.jsx';
 import { useTechChatStore } from '../../store/useTechChatStore.js';
 import { useDashboardStore } from '../../store/useDashboardStore.js';
 
+import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
+const queryClient = new QueryClient();
+
+import Chats from '../../pages/Chats.jsx';
+import { apiFetch } from '../../lib/api.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+vi.mock('../../lib/api.js', async (original) => ({ ...await original(), apiFetch: vi.fn() }));
+
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -52,7 +60,7 @@ describe('TechnicianChatModal Features', () => {
   it('renders Open Chat Page button (replacing cipher button) and reset buttons', () => {
     render(
       <MemoryRouter>
-        <TechnicianChatModal />
+        <QueryClientProvider client={queryClient}><TechnicianChatModal /></QueryClientProvider>
       </MemoryRouter>
     );
 
@@ -77,7 +85,7 @@ describe('TechnicianChatModal Features', () => {
   it('navigates to /chats and closes modal when Chats button is clicked', () => {
     render(
       <MemoryRouter>
-        <TechnicianChatModal />
+        <QueryClientProvider client={queryClient}><TechnicianChatModal /></QueryClientProvider>
       </MemoryRouter>
     );
 
@@ -94,7 +102,7 @@ describe('TechnicianChatModal Features', () => {
 
     render(
       <MemoryRouter>
-        <TechnicianChatModal />
+        <QueryClientProvider client={queryClient}><TechnicianChatModal /></QueryClientProvider>
       </MemoryRouter>
     );
 
@@ -106,6 +114,44 @@ describe('TechnicianChatModal Features', () => {
     fireEvent.click(resetSizeBtn);
     expect(localStorage.getItem('cyberhub_tech_chat_size')).toBeNull();
   });
+});
+
+describe('Shared technician inbox', () => {
+  it('discovers a technician from the inbox and shows a second superadmin the same conversation and incoming replies', async () => {
+    useDashboardStore.setState({ technicians: [] });
+    const history = [{ id: '1', text: 'Ready for dispatch', sender_role: 'technician', sender_name: 'Sam' }];
+    const threadId = 'tech:T-508';
+    const sent = [];
+    apiFetch.mockImplementation(async (path, options) => {
+      if (path === '/api/chat/threads') {
+        return { threads: [{ thread_id: threadId, participant_name: 'Sam', last_message: history.at(-1).text }] };
+      }
+      if (options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        sent.push(body);
+        const message = { ...body, id: '2', sender_role: 'super_admin' };
+        history.push(message);
+        return { message };
+      }
+      return { messages: new URL(path, 'https://test.invalid').searchParams.get('thread_id') === threadId ? [...history] : [] };
+    });
+    const openInbox = (id) => {
+      useTechChatStore.setState({ activeTech: null, isOpen: false });
+      useAuthStore.setState({ session: { user: { id }, access_token: id }, profile: { full_name: id } });
+      return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Chats /></MemoryRouter></QueryClientProvider>);
+    };
+    const first = openInbox('Supervisor A');
+    const input = await screen.findByPlaceholderText(/Type message to Sam/);
+    fireEvent.change(input, { target: { value: 'Assignment confirmed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send', exact: true }));
+    await screen.findAllByText('Assignment confirmed');
+    expect(sent[0]).toMatchObject({ thread_id: threadId, sender_name: 'Supervisor A' });
+    first.unmount();
+    openInbox('Supervisor B');
+    expect(await screen.findByText('Supervisor A')).toBeInTheDocument();
+    history.push({ id: '3', text: 'Travel started', sender_role: 'technician', sender_name: 'Sam' });
+    expect((await screen.findAllByText('Travel started', {}, { timeout: 4500 })).length).toBeGreaterThan(0);
+  }, 7000);
 });
 
 describe('AdminCopilot Resizable and Reset Size', () => {
@@ -184,7 +230,7 @@ describe('SmartOrders Standard View Layout', () => {
     expect(colHeaders.some((h) => h.includes('Matched Tech & Status'))).toBe(true);
   });
 
-  it('sanitizes auto-dispatched to real tech, merges status into matched tech, and uses icon dispatch/track with tooltips', async () => {
+  it('shows an unspecified dispatch as unassigned, merges status into matched tech, and uses icon dispatch/track with tooltips', async () => {
     const { default: SmartOrders } = await import('../../pages/SmartOrders.jsx');
 
     useDashboardStore.setState({
@@ -233,7 +279,7 @@ describe('SmartOrders Standard View Layout', () => {
     // 1. Matched tech should not display 'Auto-Dispatched'
     expect(screen.queryByText('Auto-Dispatched Field Unit')).not.toBeInTheDocument();
     expect(screen.queryByText('Auto-Dispatched')).not.toBeInTheDocument();
-    expect(screen.getByText('Satou Kenji')).toBeInTheDocument();
+    expect(screen.getByText('Unassigned')).toBeInTheDocument();
     expect(screen.getByText('Jason Rahman')).toBeInTheDocument();
 
     // 2. Status pills rendered inside matched tech
@@ -245,7 +291,7 @@ describe('SmartOrders Standard View Layout', () => {
     expect(dispatchBtn).toBeInTheDocument();
     expect(dispatchBtn).toHaveClass('btn-dispatch-icon');
 
-    const liveTrackBtn = screen.getByTitle('Live GPS Fleet Tracking');
+    const liveTrackBtn = screen.getByTitle('Dispatch details');
     expect(liveTrackBtn).toBeInTheDocument();
     expect(liveTrackBtn).toHaveClass('btn-livetrack-icon');
 
@@ -315,44 +361,15 @@ describe('SmartOrders Standard View Layout', () => {
     const dispatchBtn = screen.getByTitle('Smart Dispatch Technician');
     fireEvent.click(dispatchBtn);
 
-    expect(screen.getByText('AI Smart Dispatcher & Routing')).toBeInTheDocument();
-    expect(screen.getByText('Assign Certified Specialist')).toBeInTheDocument();
-    expect(screen.getByText('Required Van Component')).toBeInTheDocument();
-    expect(screen.getByText('Routing & Dispatch Strategy')).toBeInTheDocument();
-    expect(screen.getByText(/Fastest/)).toBeInTheDocument();
-    expect(screen.getByText(/Eco-Smart/)).toBeInTheDocument();
-    expect(screen.getByText(/Code Red/)).toBeInTheDocument();
-
-    // Select Eco-Smart route
-    fireEvent.click(screen.getByText(/Eco-Smart/));
-
-    // Select a different technician
-    const techSelect = screen.getByDisplayValue(/Sarah Izzah/);
-    fireEvent.change(techSelect, { target: { value: 'Kelvin Kaur' } });
-
-    // Confirm dispatch
-    const confirmDispatchBtn = screen.getByText('Confirm Smart Dispatch');
-    fireEvent.click(confirmDispatchBtn);
-
-    // 2. Open Live Tracking Console
-    const liveTrackBtn = screen.getByTitle('Live GPS Fleet Tracking');
-    fireEvent.click(liveTrackBtn);
-
-    expect(screen.getByText('Live Fleet GPS Radar')).toBeInTheDocument();
-    expect(screen.getByText('Live Speed')).toBeInTheDocument();
-    expect(screen.getByText('Dynamic ETA')).toBeInTheDocument();
-    expect(screen.getByText('Distance Traveled')).toBeInTheDocument();
-    expect(screen.getByText('Audio Ping')).toBeInTheDocument();
-    expect(screen.getByText('Mark Arrived On-Site')).toBeInTheDocument();
-    expect(screen.getByText('Mark Job Completed')).toBeInTheDocument();
-
-    // Trigger Audio Ping
-    const audioPingBtn = screen.getByText('Audio Ping');
-    fireEvent.click(audioPingBtn);
-
-    // Close Live Radar
-    const closeRadarBtn = screen.getByText('Close Radar');
-    fireEvent.click(closeRadarBtn);
-    expect(screen.queryByText('Live Fleet GPS Radar')).not.toBeInTheDocument();
+    const assign = vi.fn().mockRejectedValueOnce(new Error('Assignment rejected')).mockResolvedValueOnce({});
+    useDashboardStore.setState({dispatchTechnician: assign});
+    fireEvent.change(screen.getByRole('combobox', {name: 'Technician'}), {target: {value: 'T-004'}});
+    fireEvent.click(screen.getByText('Confirm assignment'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Assignment rejected');
+    fireEvent.click(screen.getByText('Confirm assignment'));
+    expect(assign).toHaveBeenLastCalledWith('ORD-201', 'T-004');
+    fireEvent.click(screen.getByTitle('Dispatch details'));
+    expect(await screen.findByRole('dialog', { name: 'Dispatch details' })).toHaveTextContent('ORD-202');
+    expect(screen.queryByText('Live Speed')).toBeNull();
   });
 });

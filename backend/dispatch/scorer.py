@@ -28,13 +28,14 @@ def compute_skill_match_score(
     for s in technician_skills:
         s_id = str(s.get("skill_id") or s.get("id") or "").lower()
         s_name = str((s.get("skills") or {}).get("name") or s.get("name") or "").lower()
-        s_verified = bool(s.get("verified", True))
+        s_verified = bool(s.get("verified"))
         prof = float(s.get("proficiency_level") or 4.0)
 
         matches_id = req_id and (req_id == s_id or req_id in s_name)
         matches_cat = req_cat and (req_cat in s_name or req_cat in str(s.get("category", "")).lower())
 
-        if matches_id or matches_cat:
+        matches = matches_id if req_id else matches_cat
+        if matches:
             if s_verified:
                 has_verified = True
                 if prof > best_proficiency:
@@ -110,7 +111,7 @@ def compute_shrunk_rating_score(
 
     Returns (normalized_score 0..1, shrunk_rating 0..5).
     """
-    raw_rating = max(0.0, min(5.0, float(average_rating or 4.5)))
+    raw_rating = max(0.0, min(5.0, float(config.prior_rating_mean if average_rating is None else average_rating)))
     n = max(0, int(completed_jobs or 0))
 
     if n >= config.min_jobs_for_raw_rating:
@@ -146,7 +147,6 @@ def compute_cert_validity_score(
             return 0.0, False
         return 0.5, True
 
-    has_expired_critical = False
     has_valid_verified = False
 
     for cert in certifications:
@@ -156,17 +156,15 @@ def compute_cert_validity_score(
         if expires_on:
             try:
                 exp_date = datetime.fromisoformat(str(expires_on).replace("Z", "+00:00"))
-                if exp_date < current_time:
+                if exp_date.date() < current_time.date():
                     is_expired = True
             except Exception:
                 pass
 
-        if is_expired:
-            has_expired_critical = True
-        elif status == "verified" or not status:
+        if not is_expired and status == "verified":
             has_valid_verified = True
 
-    if is_gas_or_electrical and has_expired_critical and not has_valid_verified:
+    if is_gas_or_electrical and not has_valid_verified:
         return 0.0, False
 
     if has_valid_verified:

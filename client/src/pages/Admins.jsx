@@ -1,9 +1,14 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { getBranches } from '../lib/api.js';
+import { useFormSave } from '../hooks/useFormSave.js';
+import { useState, useMemo, useEffect } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
-import { useAuthStore } from '../store/useAuthStore.js';
-import { generateGoogleStrongPassword } from '../store/initialDbData.js';
+import { generateGoogleStrongPassword, getPasswordWarning } from '../store/initialDbData.js';
 import SmartTable from '../components/SmartTable.jsx';
-import { inviteStaffUser } from '../lib/api.js';
+import { containsSqlInjection } from '../lib/sqliProtection.js';
+import { validatePersonName, validatePersonNameLive } from '../lib/nameValidation.js';
+import { usePresenceStore } from '../store/usePresenceStore.js';
+import { getRoleAvatarStyle } from '../lib/avatarRoleBorder.js';
+import RoleAvatarBadge from '../components/RoleAvatarBadge.jsx';
 
 // Helper to auto-format email to lowercase dot format name@cyberhub.com
 const generateAdminEmail = (name) => {
@@ -16,12 +21,16 @@ const generateAdminEmail = (name) => {
 };
 
 export default function Admins() {
+  const loadError = useDashboardStore((state) => state.loadErrors?.admins);
+  const { save, saving, saveError, clearSaveError } = useFormSave();
   const admins = useDashboardStore((state) => state.admins || []);
+  const isOnline = usePresenceStore((state) => state.isOnline);
+  usePresenceStore((state) => state.onlineUserIds);
+  usePresenceStore((state) => state.onlineEmails);
   const addAdmin = useDashboardStore((state) => state.addAdmin);
   const updateAdmin = useDashboardStore((state) => state.updateAdmin);
   const deleteAdmin = useDashboardStore((state) => state.deleteAdmin);
   const fetchSupabaseData = useDashboardStore((state) => state.fetchSupabaseData);
-  const currentUserRole = useAuthStore((state) => state.role);
 
   useEffect(() => {
     fetchSupabaseData?.();
@@ -30,26 +39,35 @@ export default function Admins() {
   const [activeRoleFilter, setActiveRoleFilter] = useState('ALL');
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(null);
+  const [revealedPasswords, setRevealedPasswords] = useState({});
+  const [adminToDelete, setAdminToDelete] = useState(null);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Form states
   const [formEmail, setFormEmail] = useState('');
   const [formName, setFormName] = useState('');
+  const [formNameError, setFormNameError] = useState(null);
   const [formPassword, setFormPassword] = useState('');
   const [formRole, setFormRole] = useState('admin');
-  const [formBranchId, setFormBranchId] = useState('00000000-0000-0000-0000-000000000101');
-  const [formBranchName, setFormBranchName] = useState('Kuala Lumpur Central HQ');
+  const [formBranchId, setFormBranchId] = useState('');
   const [formStatus, setFormStatus] = useState('active');
-  const [formMfa, setFormMfa] = useState(true);
-  const [inviteFeedback, setInviteFeedback] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const [branches, setBranches] = useState([]);
+  const [branchError, setBranchError] = useState('');
 
-  const BRANCH_OPTIONS = [
-    { id: '00000000-0000-0000-0000-000000000101', name: 'Kuala Lumpur Central HQ' },
-    { id: '00000000-0000-0000-0000-000000000102', name: 'Selangor Regional Hub' },
-    { id: '00000000-0000-0000-0000-000000000103', name: 'Penang Northern Branch' },
-    { id: '00000000-0000-0000-0000-000000000104', name: 'Johor Southern Hub' },
-  ];
+  useEffect(() => {
+    if (!showInviteModal) return;
+    let active = true;
+    setBranchError('');
+    getBranches().then(({ branches: rows }) => {
+      if (!active) return;
+      setBranches(rows);
+      if (!editingAdmin) setFormBranchId((id) => id || rows[0]?.id || '');
+    }).catch((error) => {
+      if (active) setBranchError(error.message);
+    });
+    return () => { active = false; };
+  }, [showInviteModal, editingAdmin]);
 
   const stats = useMemo(() => {
     const total = admins.length;
@@ -64,108 +82,94 @@ export default function Admins() {
     if (activeRoleFilter === 'ALL') return admins;
     if (activeRoleFilter === 'SUPER_ADMIN') return admins.filter((a) => a.role === 'super_admin');
     if (activeRoleFilter === 'ADMIN') return admins.filter((a) => a.role === 'admin' || a.role === 'branch_admin');
-    if (activeRoleFilter === 'BRANCH_ADMIN') return admins.filter((a) => a.role === 'branch_admin');
+    if (activeRoleFilter === 'BRANCH_ADMIN') return admins.filter((a) => a.role === 'branch_admin' || (a.role === 'admin' && a.branchId));
     if (activeRoleFilter === 'HR_EXEC') return admins.filter((a) => a.role === 'hr_manager' || a.role === 'executive');
     if (activeRoleFilter === 'SUSPENDED') return admins.filter((a) => a.status === 'suspended');
     return admins;
   }, [admins, activeRoleFilter]);
 
   const openInviteModal = () => {
+    clearSaveError();
     setEditingAdmin(null);
     setFormName('');
+    setFormNameError(null);
     setFormEmail(generateAdminEmail(''));
     setFormPassword(generateGoogleStrongPassword());
     setFormRole('admin');
-    setFormBranchId('00000000-0000-0000-0000-000000000101');
-    setFormBranchName('Kuala Lumpur Central HQ');
+    setFormBranchId(branches[0]?.id || '');
     setFormStatus('active');
-    setFormMfa(true);
-    setInviteFeedback(null);
     setShowInviteModal(true);
   };
 
   const openEditModal = (a) => {
+    clearSaveError();
     setEditingAdmin(a);
     setFormName(a.name || '');
+    setFormNameError(null);
     setFormEmail(a.email || generateAdminEmail(a.name));
-    setFormPassword(a.password || generateGoogleStrongPassword());
-    setFormRole(a.role || 'admin');
-    setFormBranchId(a.branchId || '00000000-0000-0000-0000-000000000101');
-    setFormBranchName(a.branchName || 'Kuala Lumpur Central HQ');
+    setFormPassword('');
+    setFormRole(a.role === 'branch_admin' ? 'admin' : a.role || 'admin');
+    setFormBranchId(a.branchId || '');
     setFormStatus(a.status || 'active');
-    setFormMfa(Boolean(a.mfaEnabled || (a.mfa && a.mfa.includes('AAL2'))));
-    setInviteFeedback(null);
     setShowInviteModal(true);
   };
 
-  const handleBranchChange = (e) => {
-    const id = e.target.value;
-    setFormBranchId(id);
-    const found = BRANCH_OPTIONS.find((b) => b.id === id);
-    if (found) setFormBranchName(found.name);
+  const openDeleteModal = (admin) => {
+    setAdminToDelete(admin);
+    setDeleteConfirmName('');
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!adminToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteAdmin(adminToDelete.id);
+      setAdminToDelete(null);
+      setDeleteConfirmName('');
+    } catch (err) {
+      console.error('Delete admin error:', err);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleSaveAdmin = async (e) => {
     e.preventDefault();
-    if (submittingRef.current || isSubmitting) return;
     if (!formName.trim()) return;
 
-    submittingRef.current = true;
-    setIsSubmitting(true);
-
-    const email = (formEmail.trim() && formEmail.includes('@cyberhub.com'))
-      ? formEmail.trim()
-      : generateAdminEmail(formName);
-    const password = formPassword.trim() || generateGoogleStrongPassword();
-
-    try {
-      if (editingAdmin) {
-        await updateAdmin(editingAdmin.id, {
-          name: formName.trim(),
-          email,
-          password,
-          role: formRole,
-          branchId: formBranchId,
-          branchName: formBranchName,
-          status: formStatus,
-          mfaEnabled: formMfa,
-          mfa: formMfa ? 'AAL2 (Enforced)' : 'AAL1 (Standard)',
-        });
-        setShowInviteModal(false);
-      } else {
-        try {
-          await inviteStaffUser({
-            email,
-            full_name: formName.trim(),
-            role: formRole,
-            branch_id: formBranchId,
-          });
-        } catch (err) {
-          console.warn('Invite API notice:', err);
-        }
-
-        await addAdmin({
-          name: formName.trim(),
-          email,
-          password,
-          role: formRole,
-          branchId: formBranchId,
-          branchName: formBranchName,
-          status: formStatus,
-          mfaEnabled: formMfa,
-          mfa: formMfa ? 'AAL2 (Enforced)' : 'AAL1 (Standard)',
-        });
-        setShowInviteModal(false);
-      }
-    } finally {
-      setIsSubmitting(false);
-      submittingRef.current = false;
+    if (containsSqlInjection(formEmail) || containsSqlInjection(formName)) {
+      alert('Invalid character sequence or SQL injection attempt detected.');
+      return;
     }
+
+    const nameErr = validatePersonName(formName);
+    setFormNameError(nameErr);
+    if (nameErr) {
+      return;
+    }
+
+    const details = {
+      name: formName.trim(),
+      email: editingAdmin?.email || generateAdminEmail(formName),
+      password: formPassword.trim() || (editingAdmin ? undefined : generateGoogleStrongPassword()),
+      role: formRole,
+      branchId: formBranchId || null,
+      branchName: branches.find((branch) => branch.id === formBranchId)?.name || editingAdmin?.branchName || 'All branches',
+      status: formStatus,
+    };
+    const saved = await save(() => editingAdmin
+      ? updateAdmin(editingAdmin.id, details)
+      : addAdmin(details));
+    if (saved) setShowInviteModal(false);
   };
 
   const handleToggleSuspend = async (admin) => {
     const nextStatus = admin.status === 'active' ? 'suspended' : 'active';
-    await updateAdmin(admin.id, { status: nextStatus });
+    try {
+      await updateAdmin(admin.id, { status: nextStatus });
+    } catch (error) {
+      alert(error.message);
+    }
   };
 
   const getColumns = (layoutView = 'compact') => {
@@ -174,13 +178,20 @@ export default function Admins() {
       {
         key: 'id',
         label: 'Staff ID',
-        width: 120,
+        width: 110,
         sortType: 'alphabetical',
-        render: (row) => (
-          <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#ff7300', fontSize: '12px' }}>
-            {row.id}
-          </span>
-        ),
+        render: (row) => {
+          const raw = String(row.code || row.id || '');
+          const clean = raw.replace(/^ADM-/i, 'A-');
+          const displayId = /^A-\d{3,}$/i.test(clean)
+            ? clean.toUpperCase()
+            : `A-${raw.replace(/-/g, '').slice(0, 3).toUpperCase()}`;
+          return (
+            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#ff7300', fontSize: '12px' }} title={String(row.id || '')}>
+              {displayId}
+            </span>
+          );
+        },
       },
       {
         key: 'name',
@@ -226,6 +237,8 @@ export default function Admins() {
           const isMfaEnforced = row.mfaEnabled || (row.mfa && String(row.mfa).includes('AAL2'));
 
           if (isStandard) {
+            const staffOnline = isOnline({ userId: row.id, email: row.email });
+            const dotColor = staffOnline ? '#2ed573' : '#64748b';
             return (
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '56px' }}>
                 <div
@@ -235,9 +248,9 @@ export default function Admins() {
                     minWidth: '56px',
                     maxWidth: '56px',
                     borderRadius: '50%',
-                    background: isSuper ? 'rgba(255, 187, 0, 0.18)' : 'rgba(0, 210, 211, 0.18)',
-                    border: `2px solid ${isSuper ? '#ffbb00' : '#00d2d3'}`,
-                    color: isSuper ? '#ffbb00' : '#00d2d3',
+                    background: isSuper ? 'rgba(245, 158, 11, 0.18)' : 'rgba(0, 229, 255, 0.16)',
+                    ...getRoleAvatarStyle(row.role),
+                    color: isSuper ? '#f59e0b' : '#00e5ff',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -256,11 +269,13 @@ export default function Admins() {
                       width: '12px',
                       height: '12px',
                       borderRadius: '50%',
-                      background: isActive ? '#2ed573' : '#ff4757',
+                      background: dotColor,
                       border: '2px solid #01081f',
+                      boxShadow: `0 0 6px ${dotColor}`,
                     }}
-                    title={isActive ? 'Active Staff' : 'Suspended Staff'}
+                    title={staffOnline ? 'Online (Using App)' : 'Offline'}
                   />
+                  <RoleAvatarBadge role={row.role} size={17} />
                 </div>
 
                 <div
@@ -359,8 +374,21 @@ export default function Admins() {
                         background: isActive ? 'rgba(46, 213, 115, 0.15)' : 'rgba(255, 71, 87, 0.15)',
                         border: `1px solid ${isActive ? '#2ed573' : '#ff4757'}`,
                         color: isActive ? '#2ed573' : '#ff4757',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
                       }}
                     >
+                      {isActive ? (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      ) : (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                        </svg>
+                      )}
                       {isActive ? 'ACTIVE' : 'SUSPENDED'}
                     </span>
                   </div>
@@ -498,13 +526,16 @@ export default function Admins() {
       {
         key: 'status',
         label: 'Status',
-        width: 100,
+        width: 120,
         hideInStandard: true,
         render: (row) => {
           const isActive = row.status === 'active';
           return (
             <span
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
                 padding: '2px 7px',
                 borderRadius: '4px',
                 fontSize: '10.5px',
@@ -514,6 +545,16 @@ export default function Admins() {
                 color: isActive ? '#2ed573' : '#ff4757',
               }}
             >
+              {isActive ? (
+                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                </svg>
+              )}
               {isActive ? 'ACTIVE' : 'SUSPENDED'}
             </span>
           );
@@ -528,58 +569,100 @@ export default function Admins() {
       {
         key: 'actions',
         label: 'Actions',
-        width: 130,
-        render: (row) => (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button
-              type="button"
-              onClick={() => openEditModal(row)}
-              title="Edit Staff Credentials"
-              aria-label="Edit Staff Credentials"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                background: 'rgba(255, 115, 0, 0.12)',
-                border: '1px solid rgba(255, 115, 0, 0.4)',
-                color: '#ff7300',
-                cursor: 'pointer',
-              }}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-              </svg>
-            </button>
-            {row.role !== 'super_admin' && (
+        width: 140,
+        render: (row) => {
+          const isSuspended = row.status === 'suspended';
+          return (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => openEditModal(row)}
+                title="Edit Staff Credentials"
+                aria-label="Edit Staff Credentials"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  background: 'rgba(255, 115, 0, 0.12)',
+                  border: '1px solid rgba(255, 115, 0, 0.4)',
+                  color: '#ff7300',
+                  cursor: 'pointer',
+                }}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </button>
               <button
                 type="button"
                 onClick={() => handleToggleSuspend(row)}
-                title={row.status === 'active' ? 'Suspend account access' : 'Reactivate account access'}
+                title={row.role === 'super_admin' ? (row.status === 'active' ? 'Suspend superadmin access' : 'Reactivate superadmin access') : (row.status === 'active' ? 'Suspend account access' : 'Reactivate account access')}
+                aria-label={row.status === 'active' ? 'Suspend account access' : 'Reactivate account access'}
                 style={{
-                  padding: '3px 7px',
-                  fontSize: '10.5px',
-                  borderRadius: '4px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
                   background: row.status === 'active' ? 'rgba(255, 71, 87, 0.12)' : 'rgba(46, 213, 115, 0.12)',
                   border: `1px solid ${row.status === 'active' ? '#ff4757' : '#2ed573'}`,
                   color: row.status === 'active' ? '#ff4757' : '#2ed573',
                   cursor: 'pointer',
                 }}
               >
-                {row.status === 'active' ? 'Suspend' : 'Activate'}
+                {row.status === 'active' ? (
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
               </button>
-            )}
-          </div>
-        ),
+              {isSuspended && (
+                <button
+                  type="button"
+                  onClick={() => openDeleteModal(row)}
+                  title="Delete Suspended Admin"
+                  aria-label="Delete Suspended Admin"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '6px',
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    border: '1px solid rgba(239, 68, 68, 0.5)',
+                    color: '#ef4444',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    <line x1="10" y1="11" x2="10" y2="17" />
+                    <line x1="14" y1="11" x2="14" y2="17" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          );
+        },
       },
     ];
   };
 
   return (
     <div className="ch-page-container" style={{ padding: '20px 24px' }}>
+      {loadError && <p role="alert">Could not refresh admins.</p>}
       {/* 1. Header Section */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
@@ -607,32 +690,6 @@ export default function Admins() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            type="button"
-            className="ch-btn ch-btn-primary"
-            onClick={openInviteModal}
-            style={{
-              padding: '8px 16px',
-              fontSize: '12px',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              borderRadius: '6px',
-              background: '#ff7300',
-              border: 'none',
-              color: '#fff',
-              cursor: 'pointer',
-            }}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-              <circle cx="8.5" cy="7" r="4" />
-              <line x1="20" y1="8" x2="20" y2="14" />
-              <line x1="23" y1="11" x2="17" y2="11" />
-            </svg>
-            Invite Staff / Admin
-          </button>
         </div>
       </div>
 
@@ -722,6 +779,8 @@ export default function Admins() {
           defaultSortOrder="asc"
           maxHeight="calc(100vh - 360px)"
           showIndex={true}
+          onAddNew={openInviteModal}
+          addNewLabel="Invite Staff / Admin"
         />
       </div>
 
@@ -767,6 +826,33 @@ export default function Admins() {
             </div>
 
             <form onSubmit={handleSaveAdmin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                <p className="modal-order-tag" style={{ margin: 0 }}>
+                  {(() => {
+                    if (editingAdmin) {
+                      const raw = String(editingAdmin.code || editingAdmin.id || '');
+                      const clean = raw.replace(/^ADM-/i, 'A-');
+                      if (/^A-\d{3,}$/i.test(clean)) return clean.toUpperCase();
+                      const idx = admins.findIndex((a) => a.id === editingAdmin.id);
+                      return `A-${String((idx >= 0 ? idx : 0) + 1).padStart(3, '0')}`;
+                    }
+                    const used = new Set(
+                      admins
+                        .map((a) => {
+                          const m = String(a.code || a.id || '').match(/^A-(\d+)$/i);
+                          return m ? parseInt(m[1], 10) : null;
+                        })
+                        .filter((n) => n !== null)
+                    );
+                    let next = 1;
+                    while (used.has(next)) next += 1;
+                    return `A-${String(next).padStart(3, '0')}`;
+                  })()}
+                </p>
+                <span className="status-pill active" style={{ fontSize: '11px' }}>
+                  {editingAdmin ? 'STAFF RECORD' : 'NEW STAFF'}
+                </span>
+              </div>
               <div>
                 <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Full Name</label>
                 <input
@@ -777,13 +863,19 @@ export default function Admins() {
                   onChange={(e) => {
                     const val = e.target.value;
                     setFormName(val);
+                    setFormNameError(validatePersonNameLive(val, formNameError));
                     if (!editingAdmin) {
                       setFormEmail(generateAdminEmail(val));
                     }
                   }}
                   placeholder="e.g. Lim Wei Shen"
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', borderColor: formNameError ? '#ff4757' : undefined }}
                 />
+                {formNameError && (
+                  <div style={{ color: '#ff4757', fontSize: '11.5px', marginTop: '4px', fontWeight: 500 }}>
+                    {formNameError}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -829,11 +921,17 @@ export default function Admins() {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="Click generate or enter password..."
+                  placeholder={editingAdmin ? 'Leave blank to keep current password' : 'Click generate or enter password...'}
                   value={formPassword || ''}
                   onChange={(e) => setFormPassword(e.target.value)}
                   style={{ fontFamily: 'monospace', letterSpacing: '0.5px', width: '100%' }}
                 />
+                <div style={{ fontSize: '11.5px', marginTop: '4px', color: getPasswordWarning(formPassword) ? '#f59e0b' : '#9ca3af' }}>
+                  {getPasswordWarning(formPassword) ||
+                    (editingAdmin
+                      ? 'Passwords cannot be viewed again after saving. Leave blank to keep existing.'
+                      : 'Save or copy this password now — it cannot be viewed again after saving.')}
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -847,7 +945,6 @@ export default function Admins() {
                   >
                     <option value="admin">Admin</option>
                     <option value="super_admin">Superadmin</option>
-                    <option value="branch_admin">Branch Admin</option>
                     <option value="hr_manager">HR Manager</option>
                     <option value="executive">Executive</option>
                   </select>
@@ -857,15 +954,19 @@ export default function Admins() {
                   <select
                     className="ch-input"
                     value={formBranchId}
-                    onChange={handleBranchChange}
+                    required={!editingAdmin}
+                    onChange={(event) => setFormBranchId(event.target.value)}
                     style={{ width: '100%' }}
                   >
-                    {BRANCH_OPTIONS.map((b) => (
+                    <option value="" disabled={!editingAdmin?.id || Boolean(editingAdmin.branchId)}>{editingAdmin && !editingAdmin.branchId ? 'All branches' : 'Select a branch'}</option>
+                    {formBranchId && !branches.some((b) => b.id === formBranchId) && <option value={formBranchId}>{editingAdmin?.branchName || formBranchId}</option>}
+                    {branches.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
                     ))}
                   </select>
+                  {branchError && <span role="alert">{branchError}</span>}
                 </div>
               </div>
 
@@ -882,18 +983,7 @@ export default function Admins() {
                     <option value="suspended">Suspended</option>
                   </select>
                 </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600, display: 'block', marginBottom: '4px' }}>MFA Security Policy</label>
-                  <select
-                    className="ch-input"
-                    value={formMfa ? 'enforced' : 'optional'}
-                    onChange={(e) => setFormMfa(e.target.value === 'enforced')}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="enforced">AAL2 Enforced</option>
-                    <option value="optional">AAL1 Standard</option>
-                  </select>
-                </div>
+
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
@@ -905,9 +995,9 @@ export default function Admins() {
                 >
                   Cancel
                 </button>
+                {saveError && <p role="alert">{saveError}</p>}
                 <button
-                  type="submit"
-                  disabled={isSubmitting}
+                  type="submit" disabled={saving}
                   className="ch-btn ch-btn-primary"
                   style={{
                     padding: '7px 16px',
@@ -917,14 +1007,162 @@ export default function Admins() {
                     border: 'none',
                     color: '#fff',
                     borderRadius: '6px',
-                    cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                    opacity: isSubmitting ? 0.7 : 1,
+                    cursor: saving ? 'not-allowed' : 'pointer',
+                    opacity: saving ? 0.7 : 1,
                   }}
                 >
-                  {isSubmitting ? 'Processing...' : (editingAdmin ? 'Save Changes' : 'Send Invitation')}
+                  {saving ? 'Processing...' : (editingAdmin ? 'Save Changes' : 'Send Invitation')}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Admin Confirmation Modal */}
+      {adminToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+          onClick={() => !isDeleting && setAdminToDelete(null)}
+        >
+          <div
+            style={{
+              background: '#0d1322',
+              border: adminToDelete.role === 'super_admin' ? '1px solid rgba(239, 68, 68, 0.6)' : '1px solid rgba(255, 255, 255, 0.12)',
+              width: '100%',
+              maxWidth: '460px',
+              borderRadius: '12px',
+              padding: '24px',
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.9)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+              <div
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '8px',
+                  background: 'rgba(239, 68, 68, 0.18)',
+                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                  color: '#ef4444',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#f8fafc' }}>
+                  {adminToDelete.role === 'super_admin' ? 'Delete Superadmin' : 'Delete Administrator'}
+                </h3>
+                <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                  {adminToDelete.email}
+                </span>
+              </div>
+            </div>
+
+            {adminToDelete.role === 'super_admin' ? (
+              <div>
+                <p style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: '1.5', margin: '0 0 14px 0' }}>
+                  This is a critical action. Deleting Superadmin <strong style={{ color: '#ffbb00' }}>{adminToDelete.name}</strong> will revoke their dashboard staff access. Their account history is retained.
+                </p>
+                <p style={{ fontSize: '12px', color: '#ef4444', fontWeight: 600, margin: '0 0 8px 0' }}>
+                  To confirm deletion, please type their exact name <span style={{ color: '#f8fafc', background: 'rgba(255,255,255,0.08)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'monospace' }}>{adminToDelete.name}</span>:
+                </p>
+                <input
+                  type="text"
+                  autoFocus
+                  className="ch-input"
+                  placeholder={`Type "${adminToDelete.name}" to confirm`}
+                  value={deleteConfirmName}
+                  onChange={(e) => setDeleteConfirmName(e.target.value)}
+                  style={{ width: '100%', marginBottom: '16px' }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="ch-btn"
+                    onClick={() => setAdminToDelete(null)}
+                    disabled={isDeleting}
+                    style={{ padding: '7px 14px', fontSize: '12px', background: 'transparent', border: '1px solid rgba(255, 255, 255, 0.2)', color: '#cbd5e1', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDelete}
+                    disabled={deleteConfirmName.trim() !== (adminToDelete.name || '').trim() || isDeleting}
+                    style={{
+                      padding: '7px 16px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      background: '#ef4444',
+                      border: 'none',
+                      color: '#fff',
+                      borderRadius: '6px',
+                      cursor: (deleteConfirmName.trim() !== (adminToDelete.name || '').trim() || isDeleting) ? 'not-allowed' : 'pointer',
+                      opacity: (deleteConfirmName.trim() !== (adminToDelete.name || '').trim() || isDeleting) ? 0.4 : 1,
+                    }}
+                  >
+                    {isDeleting ? 'Deleting...' : 'Delete Superadmin'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: '1.5', margin: '0 0 16px 0' }}>
+                  Are you sure you want to remove dashboard access for <strong style={{ color: '#00d2d3' }}>{adminToDelete.name}</strong>? 
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="ch-btn"
+                    onClick={() => setAdminToDelete(null)}
+                    disabled={isDeleting}
+                    style={{ padding: '7px 14px', fontSize: '12px', background: 'transparent', border: '1px solid rgba(255, 255, 255, 0.2)', color: '#cbd5e1', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDelete}
+                    disabled={isDeleting}
+                    style={{
+                      padding: '7px 16px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      background: '#ef4444',
+                      border: 'none',
+                      color: '#fff',
+                      borderRadius: '6px',
+                      cursor: isDeleting ? 'not-allowed' : 'pointer',
+                      opacity: isDeleting ? 0.7 : 1,
+                    }}
+                  >
+                    {isDeleting ? 'Deleting...' : 'Yes, Delete'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

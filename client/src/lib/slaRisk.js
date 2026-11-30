@@ -112,12 +112,8 @@ export async function fetchBatchSlaRisk(orders, technicians = []) {
 }
 
 export async function submitOrderRiskFeedback(orderId, verdict, comment = null) {
-  try {
-    return await apiFetch(`/api/admin/orders/${orderId}/risk-feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ verdict, comment }),
-    });
-  } catch {
-    return { status: 'recorded_locally' };
-  }
+  return apiFetch('/api/admin/orders/' + encodeURIComponent(orderId) + '/risk-feedback', {
+    method: 'POST',
+    body: JSON.stringify({ verdict, comment }),
+  });
 }

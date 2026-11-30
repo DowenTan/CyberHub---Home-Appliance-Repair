@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore.js';
+import { containsSqlInjection } from '../lib/sqliProtection.js';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function Login() {
 
   // If already authenticated and staff, navigate to destination or dashboard
   useEffect(() => {
-    if (session && profile?.is_staff) {
+    if (session && (profile?.is_staff || profile?.is_super_admin || profile?.roles?.includes('super_admin') || profile?.roles?.includes('admin'))) {
       const from = location.state?.from?.pathname || '/';
       navigate(from, { replace: true });
     }
@@ -40,6 +41,11 @@ export default function Login() {
       } else {
         if (!email.trim() || !password) {
           setFormError('Please enter both your email address and password.');
+          setIsSubmitting(false);
+          return;
+        }
+        if (containsSqlInjection(email)) {
+          setFormError('Invalid character sequence or SQL injection attempt detected.');
           setIsSubmitting(false);
           return;
         }

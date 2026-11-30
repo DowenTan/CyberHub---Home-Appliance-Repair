@@ -140,25 +140,47 @@ def test_explanation_grounding_no_contradiction():
     assert "Emergency Priority" in exp
 
 
-def test_dispatch_engine_end_to_end_recommendation():
-    """Runs dispatch engine with fallback test roster and asserts top candidate properties."""
-    engine = DispatchEngine(db_client=False)
+def test_dispatch_engine_end_to_end_recommendation(monkeypatch):
+    engine = DispatchEngine(db_client=MagicMock())
+    monkeypatch.setattr(engine, "get_repair_request", lambda code: {"id": "order", "booking_number": code})
+    monkeypatch.setattr(engine, "load_technicians_roster", lambda: [{
+        "id": 3, "user_id": "linked-id", "employee_code": "T-003", "full_name": "Roster technician",
+        "availability_status": "available", "is_dispatchable": True, "weekly_jobs_count": 0,
+        "active_jobs_today": 0, "offers_accepted_60d": 0, "offers_total_60d": 0,
+    }])
     res = engine.recommend("ORD-882", limit=3)
-
     assert res.booking_number == "ORD-882"
-    assert len(res.candidates) > 0
-    top = res.candidates[0]
+    assert [c.technician_id for c in res.candidates] == ["linked-id"]
+    assert res.candidates[0].breakdown.distance_km is None
 
-    assert 0.0 <= top.score <= 1.0
-    assert top.breakdown.skill_match > 0.0
-    assert top.explanation is not None and len(top.explanation) > 10
+
+def test_no_roster_or_order_is_fabricated():
+    db = MagicMock()
+    db.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+    with pytest.raises(LookupError):
+        DispatchEngine(db).get_repair_request("missing")
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.range.return_value.execute.return_value.data = []
+    assert DispatchEngine(db).load_technicians_roster() == []
+
+
+def test_auto_offer_receipt_comes_from_database():
+    from backend.dispatch.auto_offer import create_auto_offer
+    db, tech = MagicMock(), MagicMock()
+    tech.technician_id, tech.score, tech.breakdown.distance_km = "tech-id", 0.8, None
+    db.rpc.return_value.execute.return_value.data = {"assignment_id": "real-id"}
+    assert create_auto_offer("order-id", tech, db)["assignment_id"] == "real-id"
+    db.rpc.assert_called_once_with("dashboard_dispatch_offer", {"p_repair": "order-id", "p_technician": "tech-id",
+        "p_replace": False, "p_deadline_minutes": 10, "p_score": 0.8, "p_distance": None})
+    db.rpc.return_value.execute.side_effect = RuntimeError("database unavailable")
+    with pytest.raises(RuntimeError):
+        create_auto_offer("order-id", tech, db)
 
 
 def test_dispatch_recommend_api_endpoint(monkeypatch):
     """Tests FastAPI POST /api/admin/dispatch/recommend endpoint."""
     from fastapi import FastAPI
     from backend.routers.dispatch import router as dispatch_router, dispatch_engine
-    dispatch_engine._db = False
+    monkeypatch.setattr(dispatch_engine, "_db", False)
 
     from backend.dispatch.schemas import CandidateRecommendation, RecommendResponse, ScoreBreakdown
 

@@ -1,15 +1,70 @@
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
+import { useFormSave } from '../hooks/useFormSave.js';
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useDashboardStore } from '../store/useDashboardStore.js';
-import { useTechChatStore, detectFlutterMobileApp } from '../store/useTechChatStore.js';
-import { generateGoogleStrongPassword } from '../store/initialDbData.js';
+import { useTechChatStore } from '../store/useTechChatStore.js';
+import { generateGoogleStrongPassword, getPasswordWarning } from '../store/initialDbData.js';
 import SmartTable from '../components/SmartTable.jsx';
 import CategorySubcategoryFilter from '../components/CategorySubcategoryFilter.jsx';
 import WorkforceSkillsPlanner from '../components/WorkforceSkillsPlanner.jsx';
 import TechnicianAppraisalModal from '../components/TechnicianAppraisalModal.jsx';
 import { resolveApplianceCategory, DEFAULT_TAXONOMY } from '../lib/categories.js';
 import { apiFetch } from '../lib/api.js';
+import { containsSqlInjection } from '../lib/sqliProtection.js';
+import { validatePersonName, validatePersonNameLive } from '../lib/nameValidation.js';
+import { MALAYSIAN_REGIONS, isValidServiceZone } from '../lib/locationZones.js';
+import { formatUnifiedPhone } from '../lib/phoneUtils.js';
+import CoverageZonePicker from '../components/CoverageZonePicker.jsx';
+import { usePresenceStore } from '../store/usePresenceStore.js';
+import { getRoleAvatarStyle } from '../lib/avatarRoleBorder.js';
+import RoleAvatarBadge from '../components/RoleAvatarBadge.jsx';
+import TechnicianHrAttributesSection from '../components/TechnicianHrAttributesSection.jsx';
 
 const CERT_COLORS = { verified: '#2ed573', pending: '#ff7300', expired: '#ff4757', rejected: '#9ca3af' };
+
+const techEmailFromCode = (code = '') => {
+  const cleanCode = String(code || '').toLowerCase().trim();
+  return cleanCode ? `${cleanCode}@cyberhub.com` : 'technician@cyberhub.com';
+};
+
+const nextMissingTechCode = (technicians = []) => {
+  const used = new Set(
+    technicians
+      .map((t) => {
+        const m = String(t.code || t.employee_code || '').match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : null;
+      })
+      .filter((n) => n !== null && n > 0)
+  );
+  let n = 1;
+  while (used.has(n)) n += 1;
+  return `T-${String(n).padStart(3, '0')}`;
+};
+
+const validateSelectionList = (rawValue, allowedOptions, { required = false, label = 'Value' } = {}) => {
+  const items = String(rawValue || '')
+    .split(/[,•|]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (required && items.length === 0) {
+    return { valid: false, error: `${label} is required. Choose from the suggestions.`, normalized: '' };
+  }
+  const canonical = [];
+  const invalid = [];
+  for (const item of items) {
+    const match = allowedOptions.find((opt) => opt.toLowerCase() === item.toLowerCase());
+    if (!match) invalid.push(item);
+    else if (!canonical.includes(match)) canonical.push(match);
+  }
+  if (invalid.length > 0) {
+    return {
+      valid: false,
+      error: `${label} must be chosen from the selection list (invalid: ${invalid.join(', ')}).`,
+      normalized: '',
+    };
+  }
+  return { valid: true, error: null, normalized: canonical.join(', ') };
+};
 
 
 const BASE_SPECIALTY_TAG_OPTIONS = [
@@ -45,149 +100,6 @@ const BASE_CERT_TAG_OPTIONS = [
   'Defrost Relay Master',
 ];
 
-const MALAYSIAN_REGIONS = [
-  { state: 'Kuala Lumpur', zone: 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)' },
-  { state: 'Kuala Lumpur', zone: 'Kuala Lumpur (Bangsar / Mont Kiara / Kepong)' },
-  { state: 'Selangor', zone: 'Selangor (Petaling Jaya / Subang Jaya / Sunway)' },
-  { state: 'Selangor', zone: 'Selangor (Shah Alam / Klang / Kota Kemuning)' },
-  { state: 'Selangor', zone: 'Selangor (Puchong / Cyberjaya / Putrajaya)' },
-  { state: 'Selangor', zone: 'Selangor (Gombak / Rawang / Selayang)' },
-  { state: 'Penang', zone: 'Penang (Georgetown / Bayan Lepas / Butterworth)' },
-  { state: 'Johor', zone: 'Johor (Johor Bahru / Iskandar Puteri / Skudai)' },
-  { state: 'Perak', zone: 'Perak (Ipoh / Taiping)' },
-  { state: 'Melaka', zone: 'Melaka (Melaka Tengah / Ayer Keroh)' },
-  { state: 'Negeri Sembilan', zone: 'Negeri Sembilan (Seremban / Nilai)' },
-  { state: 'Pahang', zone: 'Pahang (Kuantan)' },
-  { state: 'Kedah', zone: 'Kedah (Alor Setar / Sungai Petani)' },
-  { state: 'Kelantan', zone: 'Kelantan (Kota Bharu)' },
-  { state: 'Terengganu', zone: 'Terengganu (Kuala Terengganu)' },
-  { state: 'Perlis', zone: 'Perlis (Kangar)' },
-  { state: 'Sabah', zone: 'Sabah (Kota Kinabalu / Sandakan)' },
-  { state: 'Sarawak', zone: 'Sarawak (Kuching / Miri)' },
-  { state: 'Putrajaya', zone: 'Putrajaya (Federal Territory)' },
-];
-
-const COVERAGE_ZONES = [
-  'Petaling Jaya',
-  'Subang Jaya',
-  'Shah Alam',
-  'Kuala Lumpur',
-  'Ampang / Cheras',
-  'Damansara',
-  'Puchong',
-  'Klang',
-  'Cyberjaya / Putrajaya',
-  'Bangsar / Mont Kiara',
-  'Klang Valley',
-];
-
-const CoverageZonePicker = ({ value, onChange, label = 'Assigned Region / Zone (State & Metro Hub)' }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [filterText, setFilterText] = useState(value || '');
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    setFilterText(value || '');
-  }, [value]);
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const filteredRegions = useMemo(() => {
-    const q = (filterText || '').toLowerCase().trim();
-    if (!q) return MALAYSIAN_REGIONS;
-    return MALAYSIAN_REGIONS.filter(
-      (r) => r.state.toLowerCase().includes(q) || r.zone.toLowerCase().includes(q)
-    );
-  }, [filterText]);
-
-  return (
-    <div className="ch-form-group" ref={containerRef} style={{ position: 'relative' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-        <span className="modal-label" style={{ margin: 0 }}>{label}</span>
-
-      </div>
-      <div style={{ position: 'relative', width: '100%' }}>
-        <input
-          type="text"
-          className="ch-input"
-          value={filterText}
-          placeholder="Select or type state / metro hub..."
-          onFocus={() => setIsOpen(true)}
-          onChange={(e) => {
-            const val = e.target.value;
-            setFilterText(val);
-            onChange(val);
-            setIsOpen(true);
-          }}
-          autoComplete="off"
-        />
-      </div>
-
-      {isOpen && (
-        <div
-          className="ch-region-dropdown-table"
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: '100%',
-            width: '100%',
-            maxHeight: '210px',
-            overflowY: 'auto',
-            background: '#01081f',
-            border: '1.5px solid #ff7300',
-            borderRadius: '8px',
-            zIndex: 1000,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.85)',
-            marginTop: '4px',
-          }}
-        >
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
-            <thead>
-              <tr style={{ background: '#051340', color: '#9ca3af', textAlign: 'left', fontSize: '11px' }}>
-                <th style={{ padding: '7px 12px', width: '35%' }}>State</th>
-                <th style={{ padding: '7px 12px' }}>Metro Service Hub</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRegions.length === 0 ? (
-                <tr>
-                  <td colSpan="2" style={{ textAlign: 'center', color: '#9ca3af', padding: '10px' }}>
-                    No matching Malaysian state or hub
-                  </td>
-                </tr>
-              ) : (
-                filteredRegions.map((m) => (
-                  <tr
-                    key={m.zone}
-                    className="zone-row-hover"
-                    style={{ cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
-                    onClick={() => {
-                      setFilterText(m.zone);
-                      onChange(m.zone);
-                      setIsOpen(false);
-                    }}
-                  >
-                    <td style={{ color: '#ff7300', fontWeight: 600, padding: '7px 12px' }}>{m.state}</td>
-                    <td style={{ padding: '7px 12px', color: '#e5e7eb' }}>{m.zone}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-};
 
 
 const COUNTRY_CODES = [
@@ -461,7 +373,7 @@ const DraggableStarRating = ({ value = 5.0, onChange }) => {
         })}
       </div>
       <span style={{ color: '#f1c40f', fontWeight: 800, fontSize: '15px', minWidth: '70px', fontFamily: 'monospace' }}>
-        ★ {Number(value || 5.0).toFixed(1)} / 5.0
+        ★ {value > 0 ? Number(value).toFixed(1) : 'Unrated'} / 5.0
       </span>
     </div>
   );
@@ -491,21 +403,21 @@ export const CertBadges = ({ certs = [], rawCerts = '' }) => {
     list = certs
       .map((c) =>
         typeof c === 'string'
-          ? { title: c.trim(), status: 'verified' }
-          : { title: (c.title || c.name || '').trim(), status: c.status || 'verified' }
+          ? { title: c.trim(), status: 'unverified' }
+          : { title: (c.title || c.name || '').trim(), status: c.status || 'unverified' }
       )
       .filter((c) => c.title);
   } else if (typeof certs === 'string' && certs.trim()) {
-    list = certs.split(/[,•|]/).map((s) => ({ title: s.trim(), status: 'verified' })).filter((c) => c.title);
+    list = certs.split(/[,•|]/).map((s) => ({ title: s.trim(), status: 'unverified' })).filter((c) => c.title);
   } else if (typeof rawCerts === 'string' && rawCerts.trim()) {
-    list = rawCerts.split(/[,•|]/).map((s) => ({ title: s.trim(), status: 'verified' })).filter((c) => c.title);
+    list = rawCerts.split(/[,•|]/).map((s) => ({ title: s.trim(), status: 'unverified' })).filter((c) => c.title);
   }
 
   if (!list.length) {
     return <span style={{ fontSize: '11px', color: '#9ca3af' }}>EPA Universal 608</span>;
   }
 
-  const tooltip = list.map((c) => `${c.title} [${c.status || 'verified'}]`).join('\n');
+  const tooltip = list.map((c) => `${c.title} [${c.status || 'unverified'}]`).join('\n');
 
   return (
     <div
@@ -549,8 +461,12 @@ export const CertBadges = ({ certs = [], rawCerts = '' }) => {
 };
 
 
-const Technicians = () => {
+const Technicians = ({ action, consumeAction }) => {
+  const { save, saving, saveError, clearSaveError } = useFormSave();
   const { technicians, addTechnician, updateTechnician, deleteTechnician, setTechnicians, selectedRecord, setSelectedRecord } = useDashboardStore();
+  const isOnline = usePresenceStore((state) => state.isOnline);
+  usePresenceStore((state) => state.onlineTechCodes);
+  usePresenceStore((state) => state.onlineUserIds);
   const openChatWithTech = useTechChatStore((state) => state.openChatWithTech);
   const [certSummary, setCertSummary] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -559,23 +475,34 @@ const Technicians = () => {
   const [appraisalTech, setAppraisalTech] = useState(null);
   const [isAppraisalModalOpen, setIsAppraisalModalOpen] = useState(false);
   const [editingTech, setEditingTech] = useState(null);
+  const [revealedPasswords, setRevealedPasswords] = useState({});
   const [isAddingTech, setIsAddingTech] = useState(false);
   const [newTech, setNewTech] = useState({
     code: '',
     name: '',
     password: '',
-    specialty: 'Home Appliances & HVAC',
-    certifications: 'Master Technician, HVAC Pro Certified',
-    certs: 'Master Technician, HVAC Pro Certified',
-    zone: 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)',
+    specialty: '',
+    certifications: '',
+    certs: '',
+    zone: '',
     status: 'AVAILABLE',
-    rating: 4.0,
-    phoneNumber: '+60123456789',
+    rating: null,
+    phoneNumber: '',
     email: '',
     avatar_url: '/logo1.png',
   });
   const [addPhoneError, setAddPhoneError] = useState(null);
   const [editPhoneError, setEditPhoneError] = useState(null);
+  const [addNameError, setAddNameError] = useState(null);
+  const [editNameError, setEditNameError] = useState(null);
+  const [addSpecialtyError, setAddSpecialtyError] = useState(null);
+  const [addCertsError, setAddCertsError] = useState(null);
+  const [editSpecialtyError, setEditSpecialtyError] = useState(null);
+  const [editCertsError, setEditCertsError] = useState(null);
+  const [addSpecialtySearch, setAddSpecialtySearch] = useState('');
+  const [addCertSearch, setAddCertSearch] = useState('');
+  const [editSpecialtySearch, setEditSpecialtySearch] = useState('');
+  const [editCertSearch, setEditCertSearch] = useState('');
   const [deletingTech, setDeletingTech] = useState(null);
 
   const filteredTechnicians = useMemo(() => {
@@ -631,59 +558,100 @@ const Technicians = () => {
     return Array.from(set);
   }, [technicians]);
 
-  // Load backend technicians only if at least 100 records exist to avoid overwriting complete fleet
+  const [rosterStatus, setRosterStatus] = useState('loading');
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([apiFetch('/api/admin/technicians'), apiFetch('/api/admin/technicians/certifications/summary')])
-      .then(([techs, summary]) => {
-        if (cancelled) return;
-        if (Array.isArray(techs) && techs.length >= 100) {
-          setTechnicians(techs);
-        }
-        if (summary) setCertSummary(summary);
-      })
-      .catch(() => {}); // backend offline: preserve full offline 108 roster
-    return () => {
-      cancelled = true;
-    };
-
+    let current = true;
+    const previous = useDashboardStore.getState().technicians;
+    apiFetch('/api/admin/technicians').then((rows) => {
+      if (!current) return;
+      if (Array.isArray(rows) && useDashboardStore.getState().technicians === previous) setTechnicians(rows);
+      setRosterStatus('ready');
+    }).catch(() => { if (current) setRosterStatus('error'); });
+    apiFetch('/api/admin/technicians/certifications/summary')
+      .then((result) => { if (current) setCertSummary(result); }).catch(() => {});
+    return () => { current = false; };
   }, [setTechnicians]);
 
-  const handleOpenAddModal = () => {
-    const nextCode = `T-${String(technicians.length + 1).padStart(3, '0')}`;
+  const handleOpenAddModal = (fields = {}) => {
+    clearSaveError();
+    const nextCode = nextMissingTechCode(technicians);
     setAddPhoneError(null);
+    setAddNameError(null);
+    setAddSpecialtyError(null);
+    setAddCertsError(null);
+    setAddSpecialtySearch('');
+    setAddCertSearch('');
     setNewTech({
       code: nextCode,
       name: '',
-      password: '',
-      specialty: 'Home Appliances & HVAC',
-      certifications: 'Master Technician, HVAC Pro Certified',
-      certs: 'Master Technician, HVAC Pro Certified',
-      zone: 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)',
+      password: generateGoogleStrongPassword(),
+      specialty: '',
+      certifications: '',
+      certs: '',
+      zone: '',
       status: 'AVAILABLE',
-      rating: 4.0,
-      phoneNumber: '+60123456789',
-      email: `${nextCode.toLowerCase()}@cyberhub.com`,
+      rating: null,
+      phoneNumber: '',
+      email: techEmailFromCode(nextCode),
+      planTiersServed: ['member', 'essential'],
+      skillGrade: 'technician',
+      applianceCategoriesCertified: [],
+      gasElectricalClearance: false,
+      preventiveMaintenanceQualified: false,
+      afterHoursOnCall: false,
+      onCallRosterSlot: '',
+      maxConcurrentJobs: 3,
+      serviceRadiusKm: 25,
+      vehicleVanStock: [],
+      idBackgroundStatus: 'pending',
+      languagesSpoken: ['English'],
+      employmentType: 'full_time',
+      ...fields,
       avatar_url: '/logo1.png',
     });
     setIsAddingTech(true);
   };
 
 
-  const handleSubmitAddTech = (e) => {
+  const [actionError, setActionError] = useState('');
+  const consumed = useRef(null);
+  useEffect(() => {
+    if (!action || consumed.current === action || rosterStatus === 'loading') return;
+    consumed.current = action;
+    const fields = Object.fromEntries(Object.entries(action.fields || {}).filter(([key, value]) =>
+      ['name', 'phoneNumber', 'specialty', 'zone', 'certifications', 'status', 'email'].includes(key) && typeof value === 'string'));
+    setActionError('');
+    if (action.action === 'create') {
+      handleOpenAddModal(fields);
+    } else {
+      const row = technicians.find((tech) => String(tech.id) === String(action.id) && tech.code === action.code);
+      if (rosterStatus !== 'ready' || !row) setActionError('Could not verify the selected technician. Refresh the roster.');
+      else if (action.action === 'edit') { clearSaveError(); setEditSpecialtySearch(''); setEditCertSearch(''); setEditingTech({ ...row, ...fields, password: '' }); }
+      else if (action.action === 'delete') { clearSaveError(); setDeletingTech(row); }
+    }
+    consumeAction();
+  }, [action, consumeAction, rosterStatus, technicians]);
+
+  const handleSubmitAddTech = async (e) => {
     e.preventDefault();
-    if (!newTech.name.trim()) return;
+    const nameErr = validatePersonName(newTech.name);
+    setAddNameError(nameErr);
 
     const { countryCode, localNumber } = splitPhone(newTech.phoneNumber || '+60');
     const phoneVal = validatePhoneNumber(localNumber, countryCode);
-    if (!phoneVal.isValid) {
-      setAddPhoneError(phoneVal.error);
+    setAddPhoneError(phoneVal.isValid ? null : phoneVal.error);
+
+    if (nameErr || !phoneVal.isValid || !newTech.specialty.trim()) {
       return;
     }
-    setAddPhoneError(null);
+    if (!isValidServiceZone(newTech.zone)) {
+      alert('Please select a valid coverage zone from the dropdown.');
+      return;
+    }
+    setAddNameError(null);
 
     const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
-    const code = newTech.code.trim().toUpperCase() || `T-${String(technicians.length + 1).padStart(3, '0')}`;
+    const code = newTech.code.trim().toUpperCase() || nextMissingTechCode(technicians);
     const rawCerts = newTech.certifications || newTech.certs || '';
     const certString = typeof rawCerts === 'string'
       ? rawCerts
@@ -697,40 +665,59 @@ const Technicians = () => {
           .filter(Boolean)
           .map((title) => ({
             title,
-            status: 'verified',
-            issuer: 'CyberHub Academy',
+            status: 'unverified',
           }))
       : [];
-    const cleanPhone = `${countryCode}${phoneVal.digits}`;
-    const email = `${code.toLowerCase()}@cyberhub.com`;
+    const cleanPhone = formatUnifiedPhone(`${countryCode}${phoneVal.digits}`);
+    const email = newTech.email.trim();
     const password = newTech.password?.trim() || generateGoogleStrongPassword();
 
-    addTechnician({
+    if (containsSqlInjection(newTech.name)) {
+      alert('Invalid character sequence or SQL injection attempt detected.');
+      return;
+    }
+
+    const saved = await save(() => addTechnician({
       code,
       time: nowStr,
       name: newTech.name.trim(),
+      full_name: newTech.name.trim(),
       password,
-      specialty: newTech.specialty.trim() || 'Home Appliances & HVAC',
+      specialty: newTech.specialty.trim() || '',
       certifications: certArray,
       certs: certString,
       bio: certString ? `Primary Certifications: ${certString}` : '',
-      zone: newTech.zone.trim() || 'Kuala Lumpur (Cheras / Ampang / Bukit Bintang)',
+      zone: newTech.zone.trim() || '',
       phoneNumber: cleanPhone,
+      phone: cleanPhone,
       email,
-      rating: Number(newTech.rating) || 4.0,
+      rating: newTech.rating,
       completedJobs: 0,
-      firstFixRate: '95%',
       status: newTech.status || 'AVAILABLE',
       avatarUrl: newTech.avatar_url || '/logo1.png',
       avatar_url: newTech.avatar_url || '/logo1.png',
-    });
+      planTiersServed: newTech.planTiersServed,
+      skillGrade: newTech.skillGrade,
+      applianceCategoriesCertified: newTech.applianceCategoriesCertified,
+      gasElectricalClearance: Boolean(newTech.gasElectricalClearance),
+      preventiveMaintenanceQualified: Boolean(newTech.preventiveMaintenanceQualified),
+      afterHoursOnCall: Boolean(newTech.afterHoursOnCall),
+      onCallRosterSlot: newTech.onCallRosterSlot || '',
+      maxConcurrentJobs: Number(newTech.maxConcurrentJobs || 3),
+      serviceRadiusKm: Number(newTech.serviceRadiusKm || 25),
+      vehicleVanStock: newTech.vehicleVanStock || [],
+      idBackgroundStatus: newTech.idBackgroundStatus || 'pending',
+      languagesSpoken: newTech.languagesSpoken || ['English'],
+      employmentType: newTech.employmentType || 'full_time',
+    }));
+    if (!saved) return;
     setIsAddingTech(false);
   };
 
 
-  const handleConfirmDeleteTech = () => {
+  const handleConfirmDeleteTech = async () => {
     if (!deletingTech) return;
-    deleteTechnician(deletingTech.code);
+    if (!await save(() => deleteTechnician(deletingTech.code))) return;
     if (selectedRecord?.type === 'technician' && selectedRecord?.data?.code === deletingTech.code) {
       setSelectedRecord(null);
     }
@@ -741,9 +728,8 @@ const Technicians = () => {
   // Fleet metric counts for the 4 technician KPI cards
   const totalFleet = technicians.length;
   const availableNow = technicians.filter((t) => (t.status || '').toUpperCase() === 'AVAILABLE').length;
-  const avgRating = (
-    technicians.reduce((sum, t) => sum + (Number(t.rating) || 0), 0) / (technicians.length || 1)
-  ).toFixed(1);
+  const rated = technicians.filter((tech) => Number(tech.rating) > 0);
+  const avgRating = rated.length ? (rated.reduce((sum, tech) => sum + Number(tech.rating), 0) / rated.length).toFixed(1) : 'Unrated';
   const activeJobs = technicians.filter((t) =>
     ['ON_JOB', 'DISPATCHED', 'BUSY'].includes((t.status || '').toUpperCase())
   ).length;
@@ -759,8 +745,9 @@ const Technicians = () => {
       getValue: (t) => t.name,
       render: (t) => {
         const avatarSrc = t.avatar_url || t.avatar || '/logo1.png';
-        const flutter = detectFlutterMobileApp(t);
-        const statusColor = (t.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' ? '#2ed573' : '#ffa502';
+        const techOnline = isOnline({ userId: t.user_id, email: t.email, code: t.code });
+        const statusColor = techOnline ? '#2ed573' : '#64748b';
+        const roleAvatarStyle = getRoleAvatarStyle('technician');
         if (layoutView === 'standard') {
           return (
             <div className="tech-cell view-standard-cell" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -776,7 +763,7 @@ const Technicians = () => {
                     maxWidth: '56px',
                     borderRadius: '50%',
                     objectFit: 'cover',
-                    border: '2px solid rgba(255, 115, 0, 0.45)',
+                    ...roleAvatarStyle,
                     display: 'block',
                   }}
                   onError={(e) => {
@@ -798,30 +785,7 @@ const Technicians = () => {
                   }}
                   title={`Status: ${t.status || 'AVAILABLE'}`}
                 />
-                {flutter.isUsingFlutterApp && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: -2,
-                      right: -2,
-                      width: '15px',
-                      height: '15px',
-                      background: '#040d2d',
-                      border: '1px solid #38bdf8',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: '0 0 6px #38bdf8',
-                    }}
-                    title="Active on Flutter Mobile App (Telemetry Live)"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                      <line x1="12" y1="18" x2="12.01" y2="18" />
-                    </svg>
-                  </span>
-                )}
+                <RoleAvatarBadge role="technician" size={17} />
               </div>
               <div
                 className="tech-info-col"
@@ -862,7 +826,7 @@ const Technicians = () => {
                     lineHeight: 1.2,
                   }}
                 >
-                  {t.zone || t.location || 'Klang Valley'}
+                  {t.zone || t.location || 'Unreported'}
                 </div>
                 {/* 3rd Row: Relocated Status, Rating, and 1st Fix Rate */}
                 <div
@@ -895,7 +859,7 @@ const Technicians = () => {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    ★ {Number(t.rating || 4.8).toFixed(1)}
+                    ★ {t.rating > 0 ? Number(t.rating).toFixed(1) : 'Unrated'}
                   </span>
                   <span
                     className="tech-mini-badge tech-mini-fix"
@@ -911,7 +875,7 @@ const Technicians = () => {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {t.firstFixRate || '95%'} 1st-Fix
+                    {t.firstFixRate ?? 'Unreported'} 1st-Fix
                   </span>
                 </div>
               </div>
@@ -934,6 +898,7 @@ const Technicians = () => {
                   maxWidth: '36px',
                   borderRadius: '50%',
                   objectFit: 'cover',
+                  ...roleAvatarStyle,
                   display: 'block',
                 }}
                 onError={(e) => {
@@ -954,30 +919,7 @@ const Technicians = () => {
                   boxShadow: `0 0 5px ${statusColor}`,
                 }}
               />
-              {flutter.isUsingFlutterApp && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: -2,
-                    right: -2,
-                    width: '13px',
-                    height: '13px',
-                    background: '#040d2d',
-                    border: '1px solid #38bdf8',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 0 5px #38bdf8',
-                  }}
-                  title="Flutter Mobile App Active"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                    <line x1="12" y1="18" x2="12.01" y2="18" />
-                  </svg>
-                </span>
-              )}
+              <RoleAvatarBadge role="technician" size={14} />
             </div>
             <div className="tech-compact-meta" style={{ minWidth: 0, overflow: 'hidden' }}>
               <div
@@ -1003,7 +945,7 @@ const Technicians = () => {
                   textOverflow: 'ellipsis',
                 }}
               >
-                {t.zone || 'Klang Valley'}
+                {t.zone || 'Unreported'}
               </div>
             </div>
           </div>
@@ -1018,9 +960,9 @@ const Technicians = () => {
             className: 'mono ch-col-contact',
             sortType: 'alphabetical',
             width: '220px',
-            getValue: (t) => `${t.email || `${(t.code || 't-000').toLowerCase()}@cyberhub.com`} ${formatPhoneNumber(t.phoneNumber)}`,
+            getValue: (t) => `${t.email || ''} ${formatPhoneNumber(t.phoneNumber)}`,
             render: (t) => {
-              const email = t.email || `${(t.code || 't-000').toLowerCase()}@cyberhub.com`;
+              const email = t.email || '';
               const phone = formatPhoneNumber(t.phoneNumber);
               return (
                 <div
@@ -1075,9 +1017,9 @@ const Technicians = () => {
             className: 'mono ch-col-email',
             sortType: 'alphabetical',
             width: '185px',
-            getValue: (t) => t.email || `${(t.code || 't-000').toLowerCase()}@cyberhub.com`,
+            getValue: (t) => t.email || '',
             render: (t) => {
-              const email = t.email || `${(t.code || 't-000').toLowerCase()}@cyberhub.com`;
+              const email = t.email || '';
               return (
                 <span
                   className="tech-contact-email"
@@ -1175,17 +1117,17 @@ const Technicians = () => {
       hideInStandard: true,
       className: 'ch-col-rating',
       getValue: (t) => t.rating,
-      render: (t) => <span style={{ color: '#f1c40f', fontWeight: 700 }}>★ {Number(t.rating || 4.8).toFixed(1)}</span>,
+      render: (t) => <span style={{ color: '#f1c40f', fontWeight: 700 }}>★ {t.rating > 0 ? Number(t.rating).toFixed(1) : 'Unrated'}</span>,
     },
     {
       key: 'firstFixRate',
       label: '1st-Fix Rate',
       hideInStandard: true,
       className: 'ch-col-fixrate',
-      getValue: (t) => t.firstFixRate || '95%',
+      getValue: (t) => t.firstFixRate ?? 'Unreported',
       render: (t) => (
         <strong className="cost-badge" style={{ color: '#2ed573' }}>
-          {t.firstFixRate || '95%'}
+          {t.firstFixRate ?? 'Unreported'}
         </strong>
       ),
     },
@@ -1212,7 +1154,7 @@ const Technicians = () => {
           <button
             type="button"
             className="btn-action-report"
-            title={`AI Performance Appraisal & Ethics Report for ${t.name}`}
+            title={`Technician report for ${t.name}`}
             onClick={(e) => {
               e.stopPropagation();
               setAppraisalTech(t);
@@ -1247,7 +1189,13 @@ const Technicians = () => {
             onClick={(e) => {
               e.stopPropagation();
               setEditPhoneError(null);
-              setEditingTech({ ...t });
+              setEditNameError(null);
+              setEditSpecialtyError(null);
+              setEditSpecialtySearch('');
+              setEditCertSearch('');
+              setEditCertsError(null);
+              clearSaveError();
+              setEditingTech({ ...t, password: '' });
             }}
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1260,7 +1208,7 @@ const Technicians = () => {
             title="Delete Technician"
             onClick={(e) => {
               e.stopPropagation();
-              setDeletingTech(t);
+              clearSaveError(); setDeletingTech(t);
             }}
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1275,6 +1223,8 @@ const Technicians = () => {
 
   return (
     <div className="page-wrapper" style={{ boxSizing: 'border-box' }}>
+       {actionError && <p role="alert">{actionError}</p>}
+      {rosterStatus === 'error' && <p role="alert">Could not refresh the technician roster.</p>}
       <div className="page-header" style={{ marginBottom: '12px' }}>
         <div>
           <h1>Technician Fleet Management</h1>
@@ -1379,7 +1329,7 @@ const Technicians = () => {
               <circle cx="8.5" cy="7" r="4" />
               <polyline points="17 11 19 13 23 9" />
             </svg>
-            Technicians AI Appraisal & KPI Report
+            Technician report
           </button>
 
           <button
@@ -1434,7 +1384,7 @@ const Technicians = () => {
           rowKey="code"
           defaultSortKey="rating"
           defaultSortOrder="desc"
-          onAddNew={handleOpenAddModal}
+          onAddNew={() => handleOpenAddModal()}
           addNewLabel="+ Add New Tech"
           searchPlaceholder="Search technician name, ID, specialty, zone, certificate..."
           maxHeight="calc(100vh - 465px)"
@@ -1442,13 +1392,6 @@ const Technicians = () => {
           selectedRowKey={selectedRecord?.data?.code}
         />
       </div>
-
-      {/* Datalist for Autocomplete Coverage Zones */}
-      <datalist id="coverage-zone-options">
-        {COVERAGE_ZONES.map((zone) => (
-          <option key={zone} value={zone} />
-        ))}
-      </datalist>
 
       {/* Edit Technician Modal */}
       {editingTech && (
@@ -1459,8 +1402,11 @@ const Technicians = () => {
               <button type="button" className="modal-close ch-crud-modal-close" onClick={() => setEditingTech(null)}>✕</button>
             </div>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                const editNameErr = validatePersonName(editingTech.name);
+                setEditNameError(editNameErr);
+
                 const { countryCode, localNumber } = splitPhone(editingTech.phoneNumber || '+60');
                 const phoneVal = validatePhoneNumber(localNumber, countryCode);
                 if (!phoneVal.isValid) {
@@ -1468,9 +1414,13 @@ const Technicians = () => {
                   return;
                 }
                 setEditPhoneError(null);
+                if (editNameErr) {
+                  return;
+                }
+                setEditNameError(null);
 
-                const cleanPhone = `${countryCode}${phoneVal.digits}`;
-                const email = `${(editingTech.code || 't-000').toLowerCase()}@cyberhub.com`;
+                const cleanPhone = formatUnifiedPhone(`${countryCode}${phoneVal.digits}`);
+                const email = editingTech.email?.trim();
                 const rawCerts = editingTech.certifications || editingTech.certs || '';
                 const certString = typeof rawCerts === 'string'
                   ? rawCerts
@@ -1484,14 +1434,24 @@ const Technicians = () => {
                       .filter(Boolean)
                       .map((title) => ({
                         title,
-                        status: 'verified',
-                        issuer: 'CyberHub Academy',
+                        status: 'unverified',
                       }))
                   : [];
 
-                updateTechnician(editingTech.code, {
-                  name: editingTech.name,
-                  password: editingTech.password,
+                if (containsSqlInjection(editingTech.name)) {
+                  alert('Invalid character sequence or SQL injection attempt detected.');
+                  return;
+                }
+
+                if (editingTech.zone !== technicians.find((t) => t.code === editingTech.code)?.zone && !isValidServiceZone(editingTech.zone)) {
+                  alert('Please select a valid service zone from the Malaysian regions dropdown list.');
+                  return;
+                }
+
+                const saved = await save(() => updateTechnician(editingTech.code, {
+                  name: editingTech.name.trim(),
+                  full_name: editingTech.name.trim(),
+                  ...(editingTech.password && { password: editingTech.password }),
                   email,
                   specialty: editingTech.specialty,
                   certifications: certArray,
@@ -1499,18 +1459,32 @@ const Technicians = () => {
                   bio: certString ? `Primary Certifications: ${certString}` : editingTech.bio,
                   zone: editingTech.zone,
                   phoneNumber: cleanPhone,
+                  phone: cleanPhone,
                   status: editingTech.status,
                   rating: Number(editingTech.rating),
                   avatar_url: editingTech.avatar_url,
                   avatar: editingTech.avatar_url,
-                });
+                  planTiersServed: editingTech.planTiersServed,
+                  skillGrade: editingTech.skillGrade,
+                  applianceCategoriesCertified: editingTech.applianceCategoriesCertified,
+                  gasElectricalClearance: Boolean(editingTech.gasElectricalClearance),
+                  preventiveMaintenanceQualified: Boolean(editingTech.preventiveMaintenanceQualified),
+                  afterHoursOnCall: Boolean(editingTech.afterHoursOnCall),
+                  onCallRosterSlot: editingTech.onCallRosterSlot || '',
+                  maxConcurrentJobs: Number(editingTech.maxConcurrentJobs || 3),
+                  serviceRadiusKm: Number(editingTech.serviceRadiusKm || 25),
+                  vehicleVanStock: editingTech.vehicleVanStock || [],
+                  idBackgroundStatus: editingTech.idBackgroundStatus || 'pending',
+                  languagesSpoken: editingTech.languagesSpoken || ['English'],
+                  employmentType: editingTech.employmentType || 'full_time',
+                }));
+                if (!saved) return;
                 if (selectedRecord?.type === 'technician' && selectedRecord?.data?.code === editingTech.code) {
                   setSelectedRecord({
                     type: 'technician',
                     data: {
                       ...selectedRecord.data,
                       name: editingTech.name,
-                      password: editingTech.password,
                       email,
                       specialty: editingTech.specialty,
                       certifications: certArray,
@@ -1532,7 +1506,7 @@ const Technicians = () => {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                 <p className="modal-order-tag" style={{ margin: 0 }}>{editingTech.code}</p>
-                <span className="status-pill completed" style={{ fontSize: '11px' }}>★ {Number(editingTech.rating || 5.0).toFixed(1)} Rating</span>
+                <span className="status-pill completed" style={{ fontSize: '11px' }}>★ {editingTech.rating > 0 ? Number(editingTech.rating).toFixed(1) : 'Unrated'} Rating</span>
               </div>
 
               {/* Profile Picture Upload Area from CyberHub Old */}
@@ -1572,25 +1546,21 @@ const Technicians = () => {
               </div>
 
               <div className="ch-form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span className="modal-label" style={{ margin: 0 }}>This will be your Email Address</span>
-                  <span style={{ fontSize: '11px', color: '#9ca3af' }}>Non-editable</span>
-                </div>
-                <input
-                  type="email"
-                  className="ch-input"
-                  readOnly
-                  tabIndex={-1}
-                  value={`${(editingTech.code || 't-000').toLowerCase()}@cyberhub.com`}
-                  style={{
-                    fontFamily: 'monospace',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    color: '#9ca3af',
-                    cursor: 'not-allowed',
-                    borderColor: 'rgba(255, 255, 255, 0.12)',
-                    opacity: 0.75,
-                  }}
-                />
+                <label>This will be their email
+                  <input
+                    type="email"
+                    className="ch-input"
+                    readOnly
+                    disabled
+                    value={editingTech.email || ''}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      color: '#9ca3af',
+                      cursor: 'not-allowed',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                    }}
+                  />
+                </label>
               </div>
 
               <div className="ch-form-group">
@@ -1599,12 +1569,24 @@ const Technicians = () => {
                   type="text"
                   className="ch-input"
                   value={editingTech.name || ''}
-                  onChange={(e) => setEditingTech({ ...editingTech, name: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditingTech({ ...editingTech, name: val });
+                    setEditNameError(validatePersonNameLive(val, editNameError));
+                  }}
+                  style={{
+                    borderColor: editNameError ? '#ff4757' : undefined,
+                  }}
                   required
                 />
+                {editNameError && (
+                  <div style={{ color: '#ff4757', fontSize: '11.5px', marginTop: '4px', fontWeight: 500 }}>
+                    {editNameError}
+                  </div>
+                )}
               </div>
 
-              {/* Password Field with Random Generate Strong Password Button from CyberHub Old */}
+              {/* Password Field with Random Generate Strong Password Button */}
               <div className="ch-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <span className="modal-label" style={{ margin: 0 }}>Password</span>
@@ -1622,20 +1604,33 @@ const Technicians = () => {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="Click generate or enter password..."
+                  placeholder="Leave blank to keep current password"
                   value={editingTech.password || ''}
                   onChange={(e) => setEditingTech({ ...editingTech, password: e.target.value })}
                   style={{ fontFamily: 'monospace', letterSpacing: '0.5px' }}
                 />
+                <div style={{ fontSize: '11.5px', marginTop: '4px', color: getPasswordWarning(editingTech.password) ? '#f59e0b' : '#9ca3af' }}>
+                  {getPasswordWarning(editingTech.password) || 'Passwords cannot be viewed again after saving. Leave blank to keep existing.'}
+                </div>
               </div>
 
               <div className="ch-form-group">
                 <span className="modal-label">Categories / Specialty Tags</span>
+                <input
+                  type="search"
+                  className="ch-input"
+                  placeholder="Search specialty tags..."
+                  value={editSpecialtySearch}
+                  onChange={(e) => setEditSpecialtySearch(e.target.value)}
+                  style={{ marginBottom: '8px', fontSize: '12px' }}
+                />
                 <div className="ch-chips-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                   {Array.from(new Set([
                     ...availableSpecialtyTags,
                     ...((editingTech.specialty || '').split(/[,•|]/).map((s) => s.trim()).filter(Boolean))
-                  ])).map((tag) => {
+                  ]))
+                    .filter((tag) => !editSpecialtySearch.trim() || tag.toLowerCase().includes(editSpecialtySearch.trim().toLowerCase()))
+                    .map((tag) => {
                     const currentTags = (editingTech.specialty || '')
                       .split(/[,•|]/)
                       .map((s) => s.trim())
@@ -1662,19 +1657,28 @@ const Technicians = () => {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="Selected tags / Custom specialties..."
+                  placeholder="Select specialty tags above..."
                   value={editingTech.specialty || ''}
-                  onChange={(e) => setEditingTech({ ...editingTech, specialty: e.target.value })}
+                  readOnly
                   required
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', color: '#9ca3af', cursor: 'not-allowed' }}
                 />
               </div>
 
-              {/* Primary Certifications & Accreditations Field from CyberHub Old */}
+              {/* Primary Certifications & Accreditations Field */}
               <div className="ch-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <span className="modal-label" style={{ margin: 0, color: '#2ed573' }}>Primary Certifications & Accreditations</span>
                   <span style={{ fontSize: '11px', color: '#9ca3af' }}>Click tag to toggle</span>
                 </div>
+                <input
+                  type="search"
+                  className="ch-input"
+                  placeholder="Search certification tags..."
+                  value={editCertSearch}
+                  onChange={(e) => setEditCertSearch(e.target.value)}
+                  style={{ marginBottom: '8px', fontSize: '12px' }}
+                />
                 <div className="ch-chips-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                   {Array.from(new Set([
                     ...availableCertTags,
@@ -1683,7 +1687,9 @@ const Technicians = () => {
                       : Array.isArray(editingTech.certifications)
                       ? editingTech.certifications.map((c) => c.title || c).join(', ')
                       : editingTech.certs || '').split(/[,•|]/).map((s) => s.trim()).filter(Boolean))
-                  ])).map((tag) => {
+                  ]))
+                    .filter((tag) => !editCertSearch.trim() || tag.toLowerCase().includes(editCertSearch.trim().toLowerCase()))
+                    .map((tag) => {
                     const currentStr = typeof editingTech.certifications === 'string'
                       ? editingTech.certifications
                       : Array.isArray(editingTech.certifications)
@@ -1722,7 +1728,7 @@ const Technicians = () => {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="e.g. Master Tech, EPA 608 Universal, HVAC Certified..."
+                  placeholder="Select certification tags above..."
                   value={
                     typeof editingTech.certifications === 'string'
                       ? editingTech.certifications
@@ -1730,7 +1736,8 @@ const Technicians = () => {
                       ? editingTech.certifications.map((c) => c.title || c).join(', ')
                       : editingTech.certs || ''
                   }
-                  onChange={(e) => setEditingTech({ ...editingTech, certifications: e.target.value, certs: e.target.value })}
+                  readOnly
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', color: '#9ca3af', cursor: 'not-allowed' }}
                 />
               </div>
 
@@ -1820,15 +1827,22 @@ const Technicians = () => {
                 <div className="ch-form-group">
                   <span className="modal-label">Technician Rating</span>
                   <DraggableStarRating
-                    value={Number(editingTech.rating || 5.0)}
+                    value={Number(editingTech.rating || 0)}
                     onChange={(r) => setEditingTech({ ...editingTech, rating: r })}
                   />
                 </div>
               </div>
 
+              <TechnicianHrAttributesSection
+                value={editingTech}
+                onChange={setEditingTech}
+                showDerived
+              />
+
               <div className="modal-footer ch-crud-modal-footer" style={{ marginTop: '16px' }}>
                 <button type="button" className="btn-cancel btn-small outline ch-modal-cancel" onClick={() => setEditingTech(null)}>Cancel</button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">Save to Supabase</button>
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">Save Changes</button>
               </div>
             </form>
           </div>
@@ -1886,25 +1900,21 @@ const Technicians = () => {
               </div>
 
               <div className="ch-form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span className="modal-label" style={{ margin: 0 }}>This is their Email Address</span>
-                  <span style={{ fontSize: '11px', color: '#9ca3af' }}>Non-editable</span>
-                </div>
-                <input
-                  type="email"
-                  className="ch-input"
-                  readOnly
-                  tabIndex={-1}
-                  value={`${(newTech.code || 't-000').toLowerCase()}@cyberhub.com`}
-                  style={{
-                    fontFamily: 'monospace',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    color: '#9ca3af',
-                    cursor: 'not-allowed',
-                    borderColor: 'rgba(255, 255, 255, 0.12)',
-                    opacity: 0.75,
-                  }}
-                />
+                <label>This will be their email
+                  <input
+                    type="email"
+                    className="ch-input"
+                    readOnly
+                    disabled
+                    value={newTech.email || ''}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      color: '#9ca3af',
+                      cursor: 'not-allowed',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                    }}
+                  />
+                </label>
               </div>
 
               <div className="ch-form-group">
@@ -1914,9 +1924,21 @@ const Technicians = () => {
                   className="ch-input"
                   placeholder="e.g. Ahmad Faizal"
                   value={newTech.name}
-                  onChange={(e) => setNewTech({ ...newTech, name: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewTech({ ...newTech, name: val });
+                    setAddNameError(validatePersonNameLive(val, addNameError));
+                  }}
+                  style={{
+                    borderColor: addNameError ? '#ff4757' : undefined,
+                  }}
                   required
                 />
+                {addNameError && (
+                  <div style={{ color: '#ff4757', fontSize: '11.5px', marginTop: '4px', fontWeight: 500 }}>
+                    {addNameError}
+                  </div>
+                )}
               </div>
 
               {/* Password Field with Random Generate Strong Password Button from CyberHub Old */}
@@ -1942,15 +1964,28 @@ const Technicians = () => {
                   onChange={(e) => setNewTech({ ...newTech, password: e.target.value })}
                   style={{ fontFamily: 'monospace', letterSpacing: '0.5px' }}
                 />
+                <div style={{ fontSize: '11.5px', marginTop: '4px', color: getPasswordWarning(newTech.password) ? '#f59e0b' : '#9ca3af' }}>
+                  {getPasswordWarning(newTech.password) || 'Save or copy this password now — it cannot be viewed again after saving.'}
+                </div>
               </div>
 
               <div className="ch-form-group">
                 <span className="modal-label">Categories / Specialty Tags</span>
+                <input
+                  type="search"
+                  className="ch-input"
+                  placeholder="Search specialty tags..."
+                  value={addSpecialtySearch}
+                  onChange={(e) => setAddSpecialtySearch(e.target.value)}
+                  style={{ marginBottom: '8px', fontSize: '12px' }}
+                />
                 <div className="ch-chips-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                   {Array.from(new Set([
                     ...availableSpecialtyTags,
                     ...((newTech.specialty || '').split(/[,•|]/).map((s) => s.trim()).filter(Boolean))
-                  ])).map((tag) => {
+                  ]))
+                    .filter((tag) => !addSpecialtySearch.trim() || tag.toLowerCase().includes(addSpecialtySearch.trim().toLowerCase()))
+                    .map((tag) => {
                     const currentTags = (newTech.specialty || '')
                       .split(/[,•|]/)
                       .map((s) => s.trim())
@@ -1977,24 +2012,35 @@ const Technicians = () => {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="Selected tags / Custom specialties..."
+                  placeholder="Select specialty tags above..."
                   value={newTech.specialty}
-                  onChange={(e) => setNewTech({ ...newTech, specialty: e.target.value })}
+                  readOnly
                   required
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', color: '#9ca3af', cursor: 'not-allowed' }}
                 />
               </div>
 
-              {/* Primary Certifications & Accreditations Field from CyberHub Old */}
+              {/* Primary Certifications & Accreditations Field */}
               <div className="ch-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <span className="modal-label" style={{ margin: 0, color: '#2ed573' }}>Primary Certifications & Accreditations</span>
                   <span style={{ fontSize: '11px', color: '#9ca3af' }}>Click tag to toggle</span>
                 </div>
+                <input
+                  type="search"
+                  className="ch-input"
+                  placeholder="Search certification tags..."
+                  value={addCertSearch}
+                  onChange={(e) => setAddCertSearch(e.target.value)}
+                  style={{ marginBottom: '8px', fontSize: '12px' }}
+                />
                 <div className="ch-chips-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                   {Array.from(new Set([
                     ...availableCertTags,
                     ...((newTech.certifications || newTech.certs || '').split(/[,•|]/).map((s) => s.trim()).filter(Boolean))
-                  ])).map((tag) => {
+                  ]))
+                    .filter((tag) => !addCertSearch.trim() || tag.toLowerCase().includes(addCertSearch.trim().toLowerCase()))
+                    .map((tag) => {
                     const currentStr = typeof newTech.certifications === 'string'
                       ? newTech.certifications
                       : Array.isArray(newTech.certifications)
@@ -2033,13 +2079,14 @@ const Technicians = () => {
                 <input
                   type="text"
                   className="ch-input"
-                  placeholder="e.g. Master Tech, EPA 608 Universal, HVAC Certified..."
+                  placeholder="Select certification tags above..."
                   value={newTech.certifications || newTech.certs || ''}
-                  onChange={(e) => setNewTech({ ...newTech, certifications: e.target.value, certs: e.target.value })}
+                  readOnly
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', color: '#9ca3af', cursor: 'not-allowed' }}
                 />
               </div>
 
-              {/* Coverage Zone Dropdown Table from CyberHub Old */}
+              {/* Coverage Zone Dropdown Table */}
               <CoverageZonePicker
                 value={newTech.zone || ''}
                 onChange={(zone) => setNewTech({ ...newTech, zone })}
@@ -2122,9 +2169,15 @@ const Technicians = () => {
                 </select>
               </div>
 
+              <TechnicianHrAttributesSection
+                value={newTech}
+                onChange={setNewTech}
+              />
+
               <div className="modal-footer ch-crud-modal-footer" style={{ marginTop: '16px' }}>
                 <button type="button" className="btn-cancel btn-small outline ch-modal-cancel" onClick={() => setIsAddingTech(false)}>Cancel</button>
-                <button type="submit" className="btn-dispatch btn-primary ch-modal-save">Save to Supabase</button>
+                {saveError && <p role="alert">{saveError}</p>}
+                <button type="submit" disabled={saving} className="btn-dispatch btn-primary ch-modal-save">Add</button>
               </div>
             </form>
           </div>
@@ -2154,8 +2207,9 @@ const Technicians = () => {
                 <div>Specialty: <span style={{ color: '#fff' }}>{deletingTech.specialty}</span></div>
                 <div>Zone: <span style={{ color: '#fff' }}>{deletingTech.zone}</span></div>
                 <div>Status: <span style={{ color: '#fff' }}>{deletingTech.status}</span></div>
-                <div>Rating: <span style={{ color: '#f1c40f', fontWeight: 700 }}>★ {Number(deletingTech.rating || 5.0).toFixed(1)}</span></div>
+                <div>Rating: <span style={{ color: '#f1c40f', fontWeight: 700 }}>★ {deletingTech.rating > 0 ? Number(deletingTech.rating).toFixed(1) : 'Unrated'}</span></div>
               </div>
+              {saveError && <p role="alert">{saveError}</p>}
               <div className="modal-footer ch-crud-modal-footer">
                 <button type="button" className="btn-cancel btn-small outline ch-modal-cancel" onClick={() => setDeletingTech(null)}>
                   Cancel
@@ -2169,7 +2223,7 @@ const Technicians = () => {
                     color: '#fff',
                     fontWeight: 700,
                   }}
-                  onClick={handleConfirmDeleteTech}
+                  disabled={saving} onClick={handleConfirmDeleteTech}
                 >
                   Delete Technician
                 </button>
@@ -2190,4 +2244,16 @@ const Technicians = () => {
 };
 
 
-export default Technicians;
+function RoutedTechnicians() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const consumeAction = () => {
+    const { technicianAction, ...state } = location.state || {};
+    navigate(location.pathname + location.search + location.hash, { replace: true, state });
+  };
+  return <Technicians action={location.state?.technicianAction} consumeAction={consumeAction} />;
+}
+
+export default function TechnicianPage() {
+  return useInRouterContext() ? <RoutedTechnicians /> : <Technicians />;
+}
