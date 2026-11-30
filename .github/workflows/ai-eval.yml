@@ -52,7 +52,7 @@ jobs:
 
       - name: Upload Evaluation Artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-eval-report-pr
           path: |
@@ -92,7 +92,7 @@ jobs:
 
       - name: Upload Nightly Evaluation Artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-eval-report-nightly
           path: |
